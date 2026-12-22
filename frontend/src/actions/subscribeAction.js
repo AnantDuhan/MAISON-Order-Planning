@@ -30,7 +30,8 @@ export const newsletter = email => async dispatch => {
     } catch (error) {
         dispatch({
             type: SUBSCRIBE_FAIL,
-            payload: (error.response?.data?.message || error.message)
+            // An address already on the list comes back as { error }, the rest as { message }.
+            payload: (error.response?.data?.message || error.response?.data?.error || error.message)
         });
     }
 };

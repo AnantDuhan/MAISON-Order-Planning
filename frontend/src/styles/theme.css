@@ -58,6 +58,9 @@
 
   body {
     @apply bg-canvas text-ink font-sans antialiased;
+    /* Cormorant's usual figures are old-style, and its 1 looks like a small
+       capital I: ₹11,495 read as ₹II,495. */
+    font-variant-numeric: lining-nums;
     transition: background-color 0.5s cubic-bezier(0.22, 1, 0.36, 1),
       color 0.5s cubic-bezier(0.22, 1, 0.36, 1);
   }
@@ -142,6 +145,13 @@
     @apply absolute -bottom-1 left-0 h-px w-0 bg-brass transition-all duration-500 ease-luxe;
   }
   .link-reveal:hover::after {
+    @apply w-full;
+  }
+  /* The page you are on (NavLink sets aria-current). */
+  .link-reveal[aria-current='page'] {
+    @apply text-ink;
+  }
+  .link-reveal[aria-current='page']::after {
     @apply w-full;
   }
 }

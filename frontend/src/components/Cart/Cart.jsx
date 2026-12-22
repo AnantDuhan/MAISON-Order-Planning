@@ -66,11 +66,11 @@ const Cart = () => {
 
     return (
         <Fragment>
-            <MetaData title='Cart · Maison' />
+            <MetaData title='Your bag · Maison' />
             {cartItems.length === 0 ? (
                 <div className='editorial-shell flex flex-col items-center justify-center py-32 text-center'>
                     <RemoveShoppingCartIcon sx={{ fontSize: 56, color: '#8A8278' }} />
-                    <h2 className='heading-display mt-6 text-4xl'>Your cart is empty</h2>
+                    <h2 className='heading-display mt-6 text-4xl'>Your bag is empty</h2>
                     <p className='mt-3 font-sans text-ink-soft'>Nothing curated yet — let's change that.</p>
                     <Link to='/products' className='btn-solid mt-8'>View Products</Link>
                 </div>
@@ -78,7 +78,7 @@ const Cart = () => {
                 <div className='editorial-shell py-14'>
                     <div className='mb-10 text-center'>
                         <p className='eyebrow'>Your Selection</p>
-                        <h1 className='heading-display mt-3 text-display'>Shopping Cart</h1>
+                        <h1 className='heading-display mt-3 text-display'>Your bag</h1>
                         <p className='mt-2 font-sans text-sm text-ink-faint'>{itemCount} {itemCount === 1 ? 'item' : 'items'}</p>
                     </div>
 

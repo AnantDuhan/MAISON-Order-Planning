@@ -18,7 +18,6 @@ import VariantPicker, { colorOption, defaultSelection, findSelectedVariant, imag
 import ProductGallery from "./ProductGallery";
 import ReviewDialog from "./ReviewDialog";
 import {
-  addProductToWishlist,
   clearErrors,
   getProductDetails,
   summarizeProductReviews,
@@ -44,6 +43,7 @@ import {
 import { joinSocketRoom, leaveSocketRoom } from "../../utils/socket";
 import { useFeature } from '../../context/FeatureFlagsContext';
 import { useMembershipTier } from "../../utils/useIsMember";
+import { useSaveToWishlist } from "../../utils/useSaveToWishlist";
 
 const ProductDetails = () => {
   const dispatch = useDispatch();
@@ -108,12 +108,17 @@ const ProductDetails = () => {
   };
 
   // Single-value options, and the first colour in stock, start selected.
-  // A restock email links to ?variant=<id>: open on that option.
+  // A restock email links to ?variant=<id>, and each colour hung in the shop
+  // to ?colour=<name>: open on that.
   const linkedVariant = searchParams.get("variant");
+  const linkedColour = searchParams.get("colour");
   useEffect(() => {
     if (!product?._id) return;
     const linked = linkedVariant && (product.variants || []).find((v) => v._id === linkedVariant);
-    setSelection(linked?.options ? { ...linked.options } : defaultSelection(product));
+    const start = linked?.options ? { ...linked.options } : defaultSelection(product);
+    const colour = colorOption(product);
+    if (colour?.values.some(({ value }) => value === linkedColour)) start[colour.name] = linkedColour;
+    setSelection(start);
     setQuantity(1);
     setMissing([]);
   }, [product?._id]);
@@ -145,7 +150,7 @@ const ProductDetails = () => {
     }
     try {
       await dispatch(addItemsToCart(id, quantity, selectedVariant?._id || null));
-      toast.success(selectedVariant ? `Added to your bag · ${Object.values(selection).filter(Boolean).join(' / ')}` : "Item Added To Cart");
+      toast.success(selectedVariant ? `Added to your bag · ${Object.values(selection).filter(Boolean).join(' / ')}` : `${product.name} added to your bag`);
       setProgress(progress + 80);
     } catch (error) {
       toast.error(error.message || "Could not add to your bag");
@@ -153,14 +158,10 @@ const ProductDetails = () => {
   };
 
   const inWishlist = (wishlist || []).some((item) => (item.product || item._id) === id);
+  const saveToWishlist = useSaveToWishlist();
   const wishlistHandler = () => {
-    if (inWishlist) {
-      toast.info("Product is already in the wishlist");
-    } else {
-      dispatch(addProductToWishlist(id));
-      toast.success("Item Added To Wishlist");
-    }
-    setProgress(progress + 80);
+    if (inWishlist) toast.info("Product is already in the wishlist");
+    else saveToWishlist(product);
   };
 
   const reviewsOn = useFeature('reviews');

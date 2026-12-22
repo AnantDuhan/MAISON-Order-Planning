@@ -49,11 +49,11 @@ let latestListRequest = 0;
 const SORTS = ['newest', 'price_asc', 'price_desc', 'ratings'];
 
 /**
- * Get one page of products for the shop, search and home page.
- * `search: true` goes through /search (the catalogue query with a keyword);
- * otherwise /products.
+ * One page of products from the API: { products, filteredProductsCount,
+ * resultPerPage, … }. `search: true` goes through /search (the catalogue
+ * query with a keyword); otherwise /products.
  */
-export const getProduct = ({
+export const fetchProducts = async ({
     keyword = '',
     page = 1,
     price = [0, 999999],
@@ -61,31 +61,37 @@ export const getProduct = ({
     ratings = 0,
     sort = '',
     search = false,
-} = {}) => async dispatch => {
+} = {}) => {
+    // Only send filters the user actually set. A "no-op" filter such as
+    // ratings[gte]=0 is NOT harmless: in MongoDB a range query does not
+    // match documents where the field is absent, so sending it would hide
+    // every product that has no ratings/price field stored.
+    const params = new URLSearchParams();
+
+    if (keyword) params.set('keyword', keyword);
+    params.set('page', page);
+
+    const [minPrice, maxPrice] = price || [];
+    if (Number(minPrice) > 0) params.set('price[gte]', minPrice);
+    if (maxPrice !== undefined && maxPrice !== null && Number(maxPrice) < 400000) {
+        params.set('price[lte]', maxPrice);
+    }
+
+    if (category) params.set('category', category);
+    if (Number(ratings) > 0) params.set('ratings[gte]', ratings);
+    if (SORTS.includes(sort)) params.set('sort', sort);
+
+    const { data } = await axios.get(`/api/v1/${search ? 'search' : 'products'}?${params.toString()}`);
+    return data;
+};
+
+/** The same, kept in the store (the home page's new arrivals). */
+export const getProduct = query => async dispatch => {
     const requestId = ++latestListRequest;
     try {
         dispatch({ type: ALL_PRODUCT_REQUEST });
 
-        // Only send filters the user actually set. A "no-op" filter such as
-        // ratings[gte]=0 is NOT harmless: in MongoDB a range query does not
-        // match documents where the field is absent, so sending it would hide
-        // every product that has no ratings/price field stored.
-        const params = new URLSearchParams();
-
-        if (keyword) params.set('keyword', keyword);
-        params.set('page', page);
-
-        const [minPrice, maxPrice] = price || [];
-        if (Number(minPrice) > 0) params.set('price[gte]', minPrice);
-        if (maxPrice !== undefined && maxPrice !== null && Number(maxPrice) < 400000) {
-            params.set('price[lte]', maxPrice);
-        }
-
-        if (category) params.set('category', category);
-        if (Number(ratings) > 0) params.set('ratings[gte]', ratings);
-        if (SORTS.includes(sort)) params.set('sort', sort);
-
-        const { data } = await axios.get(`/api/v1/${search ? 'search' : 'products'}?${params.toString()}`);
+        const data = await fetchProducts(query);
         if (requestId !== latestListRequest) return;
 
         dispatch({
@@ -293,6 +299,7 @@ export const fetchWishlist = () => async dispatch => {
     }
 };
 
+/** Resolves to what went wrong, or to nothing once the piece is saved. */
 export const addProductToWishlist = (id) => async dispatch => {
     try {
         dispatch({ type: ADD_PRODUCT_TO_WISHLIST_REQUEST });
@@ -305,10 +312,12 @@ export const addProductToWishlist = (id) => async dispatch => {
             payload: data.wishlist
         });
     } catch (error) {
+        const problem = error.response?.data?.message || error.message;
         dispatch({
             type: ADD_PRODUCT_TO_WISHLIST_FAIL,
-            payload: error.response?.data?.message || error.message
+            payload: problem
         });
+        return problem;
     }
 };
 

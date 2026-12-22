@@ -1,6 +1,7 @@
 // Products this shopper has opened, newest first, kept in this browser only.
 // Stored as small snapshots so the strip renders without an API call; prices
 // may be a little stale, and the product page always shows the live price.
+// Stock is left out on purpose: a "Sold out" from last week may not be true.
 const KEY = 'maison:recentlyViewed';
 const MAX = 8;
 

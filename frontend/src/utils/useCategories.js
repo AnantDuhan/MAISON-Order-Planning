@@ -1,14 +1,20 @@
 import axios from 'axios';
 import { useEffect, useState } from 'react';
 
-// One request per page load for the public tree, shared by every component.
+// One request per page load for the public tree, shared by every component,
+// and its answer, so a page opened later has the departments from the start.
 let publicRequest = null;
+let publicTree = null;
 
-const fetchPublic = () => {
+/** The public tree, for code that isn't a component. */
+export const loadCategories = () => {
     if (!publicRequest) {
         publicRequest = axios
             .get('/api/v1/categories')
-            .then(({ data }) => data.categories || [])
+            .then(({ data }) => {
+                publicTree = data.categories || [];
+                return publicTree;
+            })
             .catch(error => {
                 publicRequest = null; // try again next time
                 throw error;
@@ -20,6 +26,7 @@ const fetchPublic = () => {
 /** Forget the cached tree (after an admin change). */
 export const refreshCategories = () => {
     publicRequest = null;
+    publicTree = null;
 };
 
 /**
@@ -28,14 +35,17 @@ export const refreshCategories = () => {
  * `admin: true` also returns hidden ones, fresh each time.
  */
 export const useCategories = ({ admin = false } = {}) => {
-    const [state, setState] = useState({ categories: [], loading: true, error: null });
+    const [state, setState] = useState(() => {
+        const known = admin ? null : publicTree;
+        return { categories: known || [], loading: !known, error: null };
+    });
     const [version, setVersion] = useState(0);
 
     useEffect(() => {
         let alive = true;
         const request = admin
             ? axios.get('/api/v1/admin/categories').then(({ data }) => data.categories || [])
-            : fetchPublic();
+            : loadCategories();
         request
             .then(categories => { if (alive) setState({ categories, loading: false, error: null }); })
             .catch(error => { if (alive) setState({ categories: [], loading: false, error }); });

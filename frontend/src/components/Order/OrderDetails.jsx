@@ -69,7 +69,7 @@ const OrderDetails = ({ startReturn = false }) => {
             if (result.unavailable?.length) {
                 toast.info(`${result.unavailable.length} item(s) are out of stock and were skipped.`);
             }
-            toast.success('Items added to your cart');
+            toast.success('Items added to your bag');
             navigate('/cart');
         } catch (error) {
             toast.error(error?.response?.data?.message || 'Reorder failed. Please try again.');

@@ -1,4 +1,5 @@
 import React, { Fragment, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import axios from 'axios';
 
@@ -23,6 +24,7 @@ const Check = () => (
 
 
 const Membership = () => {
+    const navigate = useNavigate();
     const [plans, setPlans] = useState([]);
     const [membership, setLocalMembership] = useState(null);
     // Keep the shared copy (header, checkout...) in step with this page.
@@ -36,22 +38,22 @@ const Membership = () => {
 
     useEffect(preloadCashfree, []);
 
-    // This page always checks afresh (once the user is known); the result
-    // updates the shared copy too. A return from Cashfree is handled below.
-    useEffect(() => {
-        if (!owner || new URLSearchParams(window.location.search).get('subscription_id')) return undefined;
-        let alive = true;
-        loadMembership(owner, { force: true }).then(m => { if (alive) setLocalMembership(m); });
-        return () => { alive = false; };
-    }, [owner]);
-
+    // Anyone can read about the plans.
     useEffect(() => {
         loadMembershipPlans().then(setPlans).catch(error => {
             toast.error(error.response?.data?.message || 'Could not load membership plans.');
         });
+    }, []);
+
+    // The shopper's own membership and invoices, once we know who they are.
+    // This page always checks afresh, and the result updates the shared copy.
+    useEffect(() => {
+        if (!owner) return undefined;
+        let alive = true;
 
         const returnedSubscriptionId = new URLSearchParams(window.location.search).get('subscription_id');
         if (returnedSubscriptionId) {
+            // Back from Cashfree.
             axios.get(`/api/v1/membership/${returnedSubscriptionId}`)
                 .then(({ data }) => {
                     setMembership(data.membership);
@@ -59,16 +61,23 @@ const Membership = () => {
                     toast.success('Membership authorization status updated.');
                 })
                 .catch(error => toast.error(error.response?.data?.message || 'Could not verify membership authorization.'));
+        } else {
+            loadMembership(owner, { force: true }).then(m => { if (alive) setLocalMembership(m); });
         }
 
         axios.get('/api/v1/invoices/me', { params: { type: 'membership' } })
-            .then(({ data }) => setInvoices(data.invoices || []))
+            .then(({ data }) => { if (alive) setInvoices(data.invoices || []); })
             .catch(() => {});
-    }, []);
+        return () => { alive = false; };
+    }, [owner]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const membershipsOn = useFeature('memberships');
 
     const startMembership = async plan => {
+        if (!owner) {
+            navigate(`/login?redirect=${encodeURIComponent('/membership')}`);
+            return;
+        }
         setLoading(true);
         try {
             // SDK first, so a failed load doesn't leave a half-started membership.

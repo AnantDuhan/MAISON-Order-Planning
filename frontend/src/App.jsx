@@ -12,6 +12,7 @@ import BackendWaker from "./components/layout/Server-Health/BackendWaker";
 import ErrorBoundary from "./components/layout/ErrorBoundary";
 import Loader from "./components/layout/Loader/Loader";
 import ProtectedAdminRoute from "./components/route/ProtectedAdminRoute";
+import SignedInRoute from "./components/route/SignedInRoute";
 import TwoFactorLogin from "./components/User/TwoFactorLogin";
 import DemoBanner from "./components/layout/DemoBanner";
 import Maintenance from "./components/layout/Maintenance/Maintenance";
@@ -89,7 +90,7 @@ const SitePerformance = lazy(() => import("./components/Admin/SitePerformance"))
 const VerifyInvoice = lazy(() => import("./components/Invoice/VerifyInvoice"));
 
 function App() {
-  const { isAuthenticated, authChecked, user } = useSelector((state) => state.user);
+  const { authChecked, user } = useSelector((state) => state.user);
   const storefrontOpen = useFeature("storefront");
 
   const location = useLocation();
@@ -158,6 +159,7 @@ function App() {
               <Route path="/order/confirm" element={<ConfirmOrder />} exact />
               <Route path="/payment" element={<Payment />} exact />
               <Route path="/success" element={<OrderSuccess />} exact />
+              <Route path="/membership" element={<Membership />} exact />
               <Route path="/track" element={<TrackOrder />} exact />
               <Route path="/track/:id" element={<TrackOrder />} exact />
               <Route path="/privacy" element={<PrivacyPolicy />} />
@@ -183,43 +185,26 @@ function App() {
                 exact
               />
 
-              {/* Authenticated User Routes */}
-              {isAuthenticated && (
+              {/* Authenticated User Routes — signed-out visitors go to /login
+                  first, then on to the page they asked for. */}
+              <Route element={<SignedInRoute />}>
                 <Route path="/account" element={<Profile />} exact />
-              )}
-              {isAuthenticated && (
-                <Route path="/membership" element={<Membership />} exact />
-              )}
-              {isAuthenticated && (
                 <Route path="/account/addresses" element={<AddressBook />} exact />
-              )}
-              {isAuthenticated && (
                 <Route path="/me/update" element={<UpdateProfile />} exact />
-              )}
-              {isAuthenticated && (
                 <Route
                   path="/password/update"
                   element={<UpdatePassword />}
                   exact
                 />
-              )}
-              {isAuthenticated && (
                 <Route path="/orders" element={<MyOrders />} exact />
-              )}
-              {isAuthenticated && (
                 <Route path="/order/:id" element={<OrderDetails />} exact />
-              )}
-              {isAuthenticated && (
                 <Route
                   path="/order/:id/return"
                   element={<OrderDetails startReturn />}
                   exact
                 />
-              )}
-              {isAuthenticated && (
                 <Route path="/wishlist" element={<Wishlist />} exact />
-              )}
-
+              </Route>
 
               {/* Admin Routes — always registered; ProtectedAdminRoute sends
                   unauthenticated users to /login and non-admins to /. */}

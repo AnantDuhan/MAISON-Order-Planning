@@ -12,9 +12,37 @@ export const optionsSummary = product => {
     return parts.filter(Boolean).slice(0, 2).join(' · ');
 };
 
-/** { label, tone } — tone is 'ok' | 'low' | 'out'. */
+/**
+ * What there is to choose, colour aside, as a label would put it: "XS to XXL",
+ * "Waist 28 to 38", "UK 5 to 11", "256 or 512 GB". '' when there is nothing.
+ */
+export const rangeWords = product => {
+    const option = (product?.options || []).find(o => o.kind !== 'color' && o.values?.length);
+    if (!option) return '';
+    const values = option.values.map(v => String(v.value));
+
+    if (option.kind === 'size') {
+        // "Size (UK)" is just "UK" here, and plain "Size" goes without saying.
+        const unit = option.name.replace(/\bsizes?\b/i, '').replace(/[()]/g, '').trim();
+        const range = values.length > 2 ? `${values[0]} to ${values[values.length - 1]}` : values.join(' and ');
+        return unit ? `${unit} ${range}` : range;
+    }
+
+    if (values.length > 3) return `${values.length} ${option.name.toLowerCase()} options`;
+    // "256 GB" and "512 GB" share their unit: say it once.
+    const unit = values[0].match(/\s\S+$/)?.[0] || '';
+    const shared = values.every(v => v.endsWith(unit)) ? unit : '';
+    const choices = values.map(v => v.slice(0, v.length - shared.length));
+    return new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(choices) + shared;
+};
+
+/**
+ * { label, tone } — tone is 'ok' | 'low' | 'out', or 'unknown' with no label
+ * when the product came without its stock (see utils/recentlyViewed.js).
+ */
 export const stockStatus = product => {
-    const stock = Number(product?.Stock ?? 0);
+    if (product?.Stock == null) return { label: '', tone: 'unknown' };
+    const stock = Number(product.Stock);
     if (stock <= 0) return { label: 'Sold out', tone: 'out' };
     if (stock <= 3) return { label: `Only ${stock} left`, tone: 'low' };
     return { label: 'In stock', tone: 'ok' };

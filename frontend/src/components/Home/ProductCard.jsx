@@ -1,18 +1,12 @@
 import { Rating } from '@mui/material';
 import React, { Fragment, useState } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
 import { Link, useNavigate } from 'react-router-dom';
-import { addItemsToCart } from '../../actions/cartAction';
-import { addProductToWishlist } from '../../actions/productAction';
-import { toast } from 'react-toastify';
 import { priceLabel } from '../../utils/priceLabel';
 import { useCanHover } from '../../utils/useCanHover';
 import { optionsSummary, stockStatus } from '../../utils/productFacts';
-import { useMembershipTier } from '../../utils/useIsMember';
+import { useQuickAdd } from '../../utils/useQuickAdd';
+import { useSaveToWishlist } from '../../utils/useSaveToWishlist';
 import { CARD_SIZES, imageProps } from '../../utils/responsiveImage';
-
-// The product page caps a single line at 10; the card follows the same rule.
-const MAX_PER_LINE = 10;
 
 const BagIcon = () => (
     <svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.5' aria-hidden='true'>
@@ -91,11 +85,9 @@ const CardPhotos = ({ product, sizes, priority }) => {
  * priority: true for cards in the first row, so their photo isn't lazy-loaded.
  */
 const ProductCard = ({ product, sizes = CARD_SIZES, priority = false }) => {
-    const dispatch = useDispatch();
     const navigate = useNavigate();
-    const tier = useMembershipTier();
-    const cartItems = useSelector(state => state.cart?.cartItems) || [];
-    const [adding, setAdding] = useState(false);
+    const { action: quickAction, adding, add, earlyAccess } = useQuickAdd(product);
+    const save = useSaveToWishlist();
 
     if (!product) return null;
 
@@ -109,38 +101,11 @@ const ProductCard = ({ product, sizes = CARD_SIZES, priority = false }) => {
         precision: 0.2,
     };
 
-    // What the card's bag button does: add one, pick options on the product
-    // page, or nothing (sold out / Plus early access for non-Plus shoppers).
-    const hasOptions = (product.options || []).length > 0;
-    const earlyAccessLive = Boolean(product.earlyAccessUntil && new Date(product.earlyAccessUntil) > new Date());
-    const locked = earlyAccessLive && tier !== 'plus';
-    const canBuy = stock.tone !== 'out' && !locked;
-    const quickAction = !canBuy ? null : hasOptions ? 'options' : 'add';
-
-    const quickAdd = async e => {
+    const quickAdd = e => {
         e.preventDefault();
         e.stopPropagation();
-        if (quickAction === 'options') {
-            navigate(`/product/${product._id}`);
-            return;
-        }
-        // The cart stores a line's total quantity, so add one to what's there.
-        const line = cartItems.find(i => i.product === product._id && !i.variant);
-        const inBag = line?.quantity || 0;
-        const cap = Math.min(MAX_PER_LINE, Number(product.Stock) || 0);
-        if (inBag >= cap) {
-            toast.info(inBag ? `You already have ${inBag} in your bag, the most available` : 'This piece is sold out');
-            return;
-        }
-        setAdding(true);
-        try {
-            await dispatch(addItemsToCart(product._id, inBag + 1));
-            toast.success(inBag ? `${product.name} · ${inBag + 1} in your bag` : `${product.name} added to your bag`);
-        } catch (error) {
-            toast.error(error.message || 'Could not add to your bag');
-        } finally {
-            setAdding(false);
-        }
+        if (quickAction === 'options') navigate(`/product/${product._id}`);
+        else add();
     };
 
     const quickLabel = quickAction === 'options' ? 'Choose options' : adding ? 'Adding…' : 'Add to bag';
@@ -148,8 +113,7 @@ const ProductCard = ({ product, sizes = CARD_SIZES, priority = false }) => {
     const addToWishlist = e => {
         e.preventDefault();
         e.stopPropagation();
-        toast.success('Product added to wishlist');
-        dispatch(addProductToWishlist(product._id));
+        save(product);
     };
 
     return (
@@ -206,7 +170,7 @@ const ProductCard = ({ product, sizes = CARD_SIZES, priority = false }) => {
                         {product.category && (
                             <p className='truncate font-sans text-[0.68rem] uppercase tracking-luxe text-ink-faint'>{product.category}</p>
                         )}
-                        {product.earlyAccessUntil && new Date(product.earlyAccessUntil) > new Date() && (
+                        {earlyAccess && (
                             <p className='shrink-0 font-sans text-[0.62rem] uppercase tracking-luxe text-brass'>Plus early access</p>
                         )}
                     </div>

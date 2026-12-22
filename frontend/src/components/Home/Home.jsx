@@ -4,7 +4,6 @@ import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
 
 import { clearErrors, getProduct } from '../../actions/productAction';
-import { clearNewsletter, newsletter } from '../../actions/subscribeAction';
 import Loader from '../layout/Loader/Loader';
 import MetaData from '../layout/MetaData';
 import { CARD_SIZES_4_COL } from '../../utils/responsiveImage';
@@ -18,6 +17,7 @@ import { FREE_SHIPPING_THRESHOLD } from '../../utils/delivery';
 import { loadMembershipPlans, TIERS } from '../../utils/membershipTiers';
 import { MEMBER_RETURN_WINDOW_DAYS, RETURN_WINDOW_DAYS } from '../../utils/returnWindow';
 import { useCategories } from '../../utils/useCategories';
+import { useNewsletterForm } from '../../utils/useNewsletterForm';
 import { useReturnPosition } from '../../utils/useReturnPosition';
 
 // Until the plans API answers, or if it can't.
@@ -121,21 +121,8 @@ const Home = () => {
     const { categories, loading: categoriesLoading, error: categoriesError } = useCategories();
     useReturnPosition();
 
-    const [email, setEmail] = useState('');
-
+    const { email, setEmail, submit: submitSubscribeHandler } = useNewsletterForm();
     const { error } = useSelector(state => state.products);
-    const { success: subscribeSuccess, error: subscribeError } = useSelector(state => state.subscribe);
-
-    useEffect(() => {
-        if (subscribeSuccess) {
-            toast.success("You're on the list.");
-            dispatch(clearNewsletter());
-        }
-        if (subscribeError) {
-            toast.error("You're already on the list.");
-            dispatch(clearNewsletter());
-        }
-    }, [dispatch, subscribeSuccess, subscribeError]);
 
     useEffect(() => {
         if (error) {
@@ -143,12 +130,6 @@ const Home = () => {
             dispatch(clearErrors());
         }
     }, [dispatch, error]);
-
-    const submitSubscribeHandler = e => {
-        e.preventDefault();
-        dispatch(newsletter(email));
-        setEmail('');
-    };
 
     const { rooms, others } = useMemo(
         () => furnishRooms(categories.filter(d => !d.parent), !categoriesLoading && !categoriesError),

@@ -90,7 +90,7 @@ const ConfirmOrder = () => {
                         </div>
 
                         <div className='mt-10'>
-                            <p className='eyebrow'>Your Cart Items</p>
+                            <p className='eyebrow'>In your bag</p>
                             <div className='mt-5 divide-y divide-line border border-line bg-surface'>
                                 {cartItems &&
                                     cartItems.map(item => (

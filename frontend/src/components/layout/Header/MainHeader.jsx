@@ -1,4 +1,3 @@
-import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
 import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder';
 import CardMembershipIcon from '@mui/icons-material/CardMembership';
 import PersonOutlineIcon from '@mui/icons-material/PersonOutlineOutlined';
@@ -6,7 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { FaSearch } from 'react-icons/fa';
 import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router';
-import { Link } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import axios from 'axios';
 
 import { useLogout } from '../../../utils/useLogout';
@@ -32,6 +31,12 @@ const navLinks = [
     { to: '/about', label: 'About' },
     { to: '/contact-us', label: 'Contact' },
 ];
+
+const BagIcon = () => (
+    <svg width='21' height='21' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.6' aria-hidden='true'>
+        <path d='M6 7.5h12l-.9 12.5H6.9L6 7.5Z' /><path d='M9 7.5V6.4a3 3 0 0 1 6 0v1.1' />
+    </svg>
+);
 
 const MainHeader = () => {
     const { isAuthenticated, user } = useSelector(state => state.user);
@@ -128,9 +133,9 @@ const MainHeader = () => {
                     <ul className='hidden items-center gap-6 lg:flex xl:gap-8'>
                         {navLinks.map(l => (
                             <li key={l.to}>
-                                <Link to={l.to} className='link-reveal font-sans text-[0.82rem] uppercase tracking-luxe'>
+                                <NavLink to={l.to} className='link-reveal font-sans text-[0.82rem] uppercase tracking-luxe'>
                                     {l.label}
-                                </Link>
+                                </NavLink>
                             </li>
                         ))}
                     </ul>
@@ -173,7 +178,7 @@ const MainHeader = () => {
                         )}
                     </form>
 
-                    {/* Phones keep only cart and account in the bar; the rest is in the menu. */}
+                    {/* Phones keep only bag and account in the bar; the rest is in the menu. */}
                     <span className='hidden sm:block'>
                         <ThemeToggle />
                     </span>
@@ -194,8 +199,8 @@ const MainHeader = () => {
                         <FavoriteBorderIcon fontSize='small' />
                     </Link>
 
-                    <Link to='/cart' aria-label='Cart' className='relative text-ink transition-colors hover:text-brass'>
-                        <ShoppingCartIcon fontSize='small' />
+                    <Link to='/cart' aria-label='Your bag' className='relative text-ink transition-colors hover:text-brass'>
+                        <BagIcon />
                         {cartItems.length > 0 && (
                             <span className='absolute -right-2 -top-2 grid h-4 w-4 place-items-center rounded-full bg-brass text-[0.6rem] font-medium text-white'>
                                 {cartItems.length}

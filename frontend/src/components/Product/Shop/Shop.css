@@ -1,0 +1,1184 @@
+/*
+ * The shop: each department is a wall in its homepage colour, and its pieces
+ * hang from a brass rail like pictures in a gallery. There is no 3D and
+ * nothing moves with the scroll: walls, light, rail and frames are all drawn
+ * here. Colours follow the theme tokens, so evening (dark mode) is a change of
+ * light, not of layout.
+ */
+
+.shop {
+    --text: rgb(var(--c-ink));
+    --text-soft: rgb(var(--c-ink-soft));
+    --mat: #FFFEFC; /* the card around a photo */
+    --mat-edge: rgb(26 24 22 / 0.16);
+    --brass: linear-gradient(#F0D3A4, #BF9559 42%, #8A6536);
+    --wire: rgb(122 90 48 / 0.62);
+    --light: rgb(255 250 238 / 0.55);
+    --shade: rgb(52 40 24 / 0.34);
+    --skirting: linear-gradient(#FFFDFA, #F4EFE6);
+    --boards: linear-gradient(#DDB987, #CFA775 40%, #B98F5B);
+    --board-gap: #A97E4C;
+    margin-bottom: -6rem; /* the last floor meets the footer, which keeps this much room above itself */
+}
+
+.dark .shop {
+    --mat: #F1E8D9;
+    --mat-edge: rgb(0 0 0 / 0.5);
+    --brass: linear-gradient(#FFE3AE, #C99B5B 42%, #7C592B);
+    --wire: rgb(232 192 130 / 0.5);
+    --light: transparent;
+    --shade: rgb(0 0 0 / 0.72);
+    --skirting: linear-gradient(#6A5842, #54452F);
+    --boards: linear-gradient(#966B40, #7E5631 40%, #5E3F21);
+    --board-gap: #4B3118;
+}
+
+.shop h1,
+.shop h2,
+.shop h3 {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-weight: 500;
+}
+
+.shop a:focus-visible,
+.shop button:focus-visible,
+.shop select:focus-visible,
+.shop input:focus-visible {
+    outline: 2px solid rgb(var(--c-brass));
+    outline-offset: 4px;
+}
+
+.shop-shell {
+    width: 100%;
+    max-width: 1240px;
+    margin-inline: auto;
+    padding-inline: 3rem;
+}
+
+/* ---- walls ---------------------------------------------------------------- */
+
+.shop-wall {
+    position: relative;
+    overflow: hidden;
+    background: var(--wall);
+    color: var(--text);
+}
+
+.shop-wall--stone { --wall: #E3DCCF; }
+.shop-wall--linen { --wall: #DCCAA9; }
+.shop-wall--plaster { --wall: #F1ECE3; }
+
+/* The dark room, whatever the time of day. */
+.shop-wall--umber {
+    --wall: #241C17;
+    --text: #F4EEE3;
+    --text-soft: #CFC4B2;
+    --mat-edge: rgb(0 0 0 / 0.5);
+    --brass: linear-gradient(#FFE3B0, #CFA160 42%, #83602F);
+    --wire: rgb(222 180 118 / 0.6);
+    --light: rgb(255 232 196 / 0.1);
+    --shade: rgb(0 0 0 / 0.75);
+}
+
+.dark .shop-wall {
+    --text: #F4EEE3;
+    --text-soft: #EAE0D0;
+}
+
+.dark .shop-wall--stone { --wall: #403528; }
+.dark .shop-wall--linen { --wall: #402F1E; }
+.dark .shop-wall--umber { --wall: #130D09; }
+.dark .shop-wall--plaster { --wall: #3E3326; }
+
+.shop-wall > * {
+    position: relative;
+    z-index: 1;
+}
+
+.shop-wall > .shop-shell {
+    padding-block: 1.75rem 3.25rem;
+}
+
+.shop-wall::before,
+.shop-wall::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.shop-wall::before {
+    background: linear-gradient(105deg, var(--light), transparent 46%);
+}
+
+/* Sun through a window, across the wall. It has a tallest size, so it keeps still while a wall fills... */
+.shop-wall::after {
+    inset: -3rem 7% auto auto;
+    width: 34%;
+    height: min(86%, 56rem);
+    transform: skewX(-24deg);
+    opacity: 0.6;
+    filter: blur(11px);
+    background:
+        linear-gradient(90deg, transparent 47%, var(--wall) 47% 53%, transparent 53%),
+        linear-gradient(transparent 31%, var(--wall) 31% 34%, transparent 34% 65%, var(--wall) 65% 68%, transparent 68%),
+        var(--light);
+    mask-image: linear-gradient(#000 40%, transparent);
+}
+
+/* ...and in the evening, three lamps above the rail. */
+.dark .shop-wall::after {
+    inset: 0;
+    width: auto;
+    height: auto;
+    transform: none;
+    filter: none;
+    opacity: 1;
+    mask-image: none;
+    background:
+        radial-gradient(33% 46% at 19% 34%, rgb(255 202 132 / 0.31), transparent 74%),
+        radial-gradient(33% 46% at 50% 34%, rgb(255 202 132 / 0.26), transparent 74%),
+        radial-gradient(33% 46% at 81% 34%, rgb(255 202 132 / 0.31), transparent 74%);
+}
+
+.dark .shop-wall--umber::after {
+    opacity: 0.5;
+}
+
+.shop-wall__floor {
+    height: 34px;
+    background: var(--skirting);
+    box-shadow: inset 0 1px 0 rgb(90 70 40 / 0.2), inset 0 3px 5px -2px rgb(90 70 40 / 0.18);
+}
+
+.shop-wall__floor::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 12px;
+    background: repeating-linear-gradient(90deg, transparent 0 158px, var(--board-gap) 158px 159.5px), var(--boards);
+}
+
+/* ---- the rail and its pictures -------------------------------------------- */
+
+.shop-rail {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 1.75rem 24px;
+}
+
+/*
+ * Pictures differ in size and are all centred at eye level: the wires take
+ * half of the wall that is left, and the space below takes the other half.
+ * The label counts for the part of it that is taller than --label.
+ */
+.shop-piece {
+    --ratio: 4 / 5;
+    --at: 50% 50%;
+    --mat-width: 12px;
+    --label: 62px;
+    position: relative;
+    grid-column: span var(--span);
+    display: grid;
+    grid-template: minmax(34px, 1fr) auto minmax(0, 1fr) / minmax(0, 1fr);
+    padding-bottom: var(--label);
+}
+
+/* Each picture brings its stretch of rail, and runs on over any wall left bare after it. */
+.shop-piece::before {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    left: -12px;
+    right: calc(-12px - var(--bare, 0) * (100% + 24px) / var(--span));
+    height: 5px;
+    background: var(--brass);
+    box-shadow: 0 5px 6px -2px var(--shade);
+}
+
+.shop-piece__wires {
+    position: relative;
+    justify-self: center;
+    width: 56%;
+    border-inline: 1.2px solid var(--wire);
+}
+
+/* The clips that hold the wires to the rail. */
+.shop-piece__wires::before,
+.shop-piece__wires::after {
+    content: '';
+    position: absolute;
+    z-index: 2;
+    top: -2px;
+    left: -4px;
+    width: 7px;
+    height: 12px;
+    border-radius: 2px 2px 4px 4px;
+    background: var(--brass);
+    box-shadow: 0 2px 3px -1px var(--shade);
+}
+
+.shop-piece__wires::after {
+    left: auto;
+    right: -4px;
+}
+
+/* Name first for keyboards and screen readers, picture first for the eye. */
+.shop-piece__hung {
+    position: relative;
+    display: flex;
+    flex-direction: column-reverse;
+    margin-bottom: calc(-1 * var(--label));
+    padding-bottom: 0;
+}
+
+.shop-piece__frame {
+    position: relative;
+    padding: var(--mat-width);
+    background: var(--mat);
+    box-shadow: 0 0 0 1px var(--mat-edge), 0 2px 3px rgb(52 40 24 / 0.16), 10px 26px 34px -18px var(--shade);
+}
+
+.shop-piece__photo {
+    position: relative;
+    display: flex;
+    overflow: hidden;
+    aspect-ratio: var(--ratio);
+}
+
+.shop-piece__photo img {
+    flex: 1 1 0;
+    min-width: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: var(--at);
+}
+
+.dark .shop-piece__photo img {
+    filter: brightness(0.93);
+}
+
+.shop-piece__photo .shop-piece__next {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 0.45s;
+}
+
+.shop-piece__hung:hover .shop-piece__next {
+    opacity: 1;
+}
+
+.shop-piece__photo--blank {
+    background: rgb(var(--c-ink) / 0.06);
+    animation: shop-waiting 1.8s ease-in-out infinite alternate;
+}
+
+.dark .shop-piece__photo--blank {
+    background: rgb(var(--c-canvas) / 0.16);
+}
+
+@keyframes shop-waiting {
+    to { opacity: 0.4; }
+}
+
+/* Shapes: how a photo is cropped, by the width of its frame and by what is in it. */
+.shop-piece--big { --ratio: 0.86; }
+.shop-piece--square { --ratio: 1; }
+.shop-piece--worn { --at: 50% 0; } /* people keep their heads */
+.shop-piece--shoe { --ratio: 4 / 3; }
+.shop-piece--tech { --ratio: 1.076; }
+.shop-piece--pair { --ratio: 2.304; } /* two photos side by side, as tall as the one next to them */
+
+/* ---- labels --------------------------------------------------------------- */
+
+.shop-piece__label {
+    padding-top: 0.875rem;
+}
+
+.shop-piece__label h3 {
+    font-size: 1.4375rem;
+    line-height: 1.12;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+}
+
+/* The link covers the picture, so all of it can be pressed. */
+.shop-piece__label a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+}
+
+.shop-piece__hung:hover .shop-piece__label a {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+}
+
+.shop .shop-piece__label a:focus-visible {
+    outline: none;
+}
+
+.shop .shop-piece__label a:focus-visible::after {
+    outline: 2px solid rgb(var(--c-brass));
+    outline-offset: 5px;
+}
+
+.shop-wall--umber .shop-piece__label a:focus-visible::after {
+    outline-color: #DEB476;
+}
+
+.shop-piece__facts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 14px;
+    margin-top: 5px;
+    font-size: 0.9375rem;
+    color: var(--text-soft);
+}
+
+.shop-piece__price {
+    font-size: 1rem;
+    color: var(--text);
+}
+
+.shop-piece__note {
+    margin-top: 2px;
+    font-size: 0.9375rem;
+    font-weight: 500;
+}
+
+.shop-piece__swatches {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.shop-piece__swatches i {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px rgb(26 24 22 / 0.35), inset 0 0 0 1.5px rgb(255 255 255 / 0.55);
+}
+
+.shop-wall--umber .shop-piece__swatches i,
+.dark .shop-piece__swatches i {
+    box-shadow: 0 0 0 1px rgb(255 240 215 / 0.6), inset 0 0 0 1.5px rgb(0 0 0 / 0.25);
+}
+
+/* ---- on top of a picture --------------------------------------------------- */
+
+/* A disc to look at, inside a bigger square to press. */
+.shop-piece__heart,
+.shop-piece__add {
+    position: absolute;
+    z-index: 2;
+    right: calc(var(--mat-width) + 4px);
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 5px solid transparent;
+    border-radius: 50%;
+    background: rgb(255 253 250 / 0.88) padding-box;
+    color: #1A1816;
+    transition: color 0.3s;
+}
+
+.shop-piece__heart {
+    top: calc(var(--mat-width) + 4px);
+}
+
+.shop-piece__add {
+    bottom: calc(var(--mat-width) + 4px);
+}
+
+.shop-piece__heart:hover {
+    color: #85663C;
+}
+
+/* Fingers get a bag to press; its words are for the mouse. */
+.shop-piece__add span,
+.shop-piece__choose {
+    display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .shop-piece__add,
+    .shop-piece__choose {
+        position: absolute;
+        z-index: 2;
+        inset: auto calc(var(--mat-width) + 12px) calc(var(--mat-width) + 12px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        width: auto;
+        height: 46px;
+        border: 0;
+        border-radius: 0;
+        background: #1A1816;
+        color: #F7F4EF;
+        font-size: 0.78125rem;
+        font-weight: 500;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        opacity: 0;
+        transform: translateY(8px);
+        transition: opacity 0.25s, transform 0.25s, background-color 0.25s;
+    }
+
+    .shop-piece__add span {
+        display: inline;
+    }
+
+    .shop-piece__add:hover {
+        background: #85663C;
+    }
+
+    .shop-piece__choose {
+        pointer-events: none; /* the picture's own link is underneath */
+    }
+
+    .shop-piece__hung:hover .shop-piece__add,
+    .shop-piece__hung:hover .shop-piece__choose,
+    .shop-piece__add:focus-visible {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+/* ---- doors ----------------------------------------------------------------- */
+
+.shop-doors {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem 28px;
+}
+
+/* Doors narrow a little before they need a second row. */
+.shop-door {
+    display: block;
+    flex: 1 1 76px;
+    max-width: 104px;
+    text-align: center;
+}
+
+.shop-arch {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 2 / 3;
+    padding: var(--jamb, 6px) var(--jamb, 6px) 0;
+    border-radius: 999px 999px 0 0;
+    background: linear-gradient(100deg, #FFFEFB, #EFE9DE);
+    box-shadow: 0 0 0 1px rgb(120 100 70 / 0.16), 0 18px 26px -18px var(--shade);
+}
+
+.shop-arch img {
+    width: 100%;
+    height: 100%;
+    border-radius: 999px 999px 0 0;
+    object-fit: cover;
+}
+
+.shop-arch::after {
+    content: '';
+    position: absolute;
+    inset: var(--jamb, 6px) var(--jamb, 6px) 0;
+    border-radius: 999px 999px 0 0;
+    box-shadow: inset 0 0 0 1px rgb(40 30 15 / 0.18), inset 7px 0 12px -6px rgb(40 30 15 / 0.3);
+}
+
+.shop-arch-step {
+    display: block;
+    height: var(--jamb, 6px);
+    margin-inline: calc(-1 * var(--jamb, 6px));
+    background: linear-gradient(#FBF7F0, #D9CFBF);
+    box-shadow: 0 1px 0 rgb(90 70 40 / 0.25);
+}
+
+.dark .shop-arch {
+    background: linear-gradient(100deg, #8B7556, #5A4A36);
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4), 0 0 44px -6px rgb(255 200 130 / 0.28);
+}
+
+.dark .shop-arch-step {
+    background: linear-gradient(#847053, #4A3D2C);
+}
+
+.shop-door b {
+    display: block;
+    margin-top: 10px;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    line-height: 1.25;
+}
+
+.shop-door small {
+    display: block;
+    font-size: 0.875rem;
+    line-height: 1.35;
+    color: var(--text-soft);
+}
+
+.shop-door:hover b,
+.shop-sign h2 a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+}
+
+/* ---- the front of the shop -------------------------------------------------- */
+
+.shop-front {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 3rem;
+    padding-block: 1.375rem 1.125rem;
+}
+
+.shop-front__words {
+    max-width: 30rem;
+    padding-bottom: 0.75rem;
+}
+
+.shop-front h1,
+.shop-head h1 {
+    font-size: clamp(3.25rem, 5.6vw, 4.5rem);
+    line-height: 0.95;
+    letter-spacing: -0.018em;
+}
+
+.shop-front__words p {
+    margin-top: 0.875rem;
+    font-size: 1.0625rem;
+    color: var(--text-soft);
+}
+
+.shop-front__words .shop-choosers {
+    margin-top: 1rem;
+    color: var(--text-soft);
+}
+
+.shop-front .shop-doors {
+    flex: 0 0 31.25rem;
+    justify-content: flex-end;
+}
+
+/* ---- what a room is called -------------------------------------------------- */
+
+.shop-sign {
+    display: flex;
+    align-items: baseline;
+    gap: 1.25rem;
+    margin-bottom: 1.125rem;
+}
+
+.shop-sign h2,
+.shop-unfurnished h2,
+.shop-next h2 {
+    font-size: 3rem;
+    line-height: 1;
+    letter-spacing: -0.012em;
+}
+
+.shop-sign p {
+    font-size: 1.0625rem;
+    color: var(--text-soft);
+}
+
+.shop-sign__all {
+    flex-shrink: 0;
+    margin-left: auto;
+    padding-block: 0.5rem;
+    border-bottom: 1.5px solid currentColor;
+}
+
+/* One room on a page of its own. */
+.shop-head {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: end;
+    gap: 0.25rem 2.5rem;
+    margin-block: -0.5rem 1rem;
+}
+
+.shop-head--search {
+    grid-template-columns: 1fr;
+}
+
+.shop-head--search h1 {
+    font-size: clamp(2.75rem, 4.4vw, 3.5rem);
+    line-height: 1;
+    overflow-wrap: anywhere;
+}
+
+.shop-head > p {
+    font-size: 1.0625rem;
+    color: var(--text-soft);
+}
+
+.shop-tabs {
+    display: flex;
+    gap: 28px;
+    min-height: calc(1.5em + 1rem + 1.5px); /* its line is kept until the departments are known */
+    color: var(--text-soft);
+}
+
+.shop-tabs a {
+    padding-block: 0.5rem;
+    border-bottom: 1.5px solid transparent;
+}
+
+.shop-tabs a:hover {
+    border-color: currentColor;
+}
+
+.shop-tabs a[aria-current] {
+    border-color: currentColor;
+    color: var(--text);
+    font-weight: 500;
+}
+
+.shop-tabs--kinds {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    gap: 0 28px;
+}
+
+.shop-tally {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 1.375rem;
+    font-size: 0.9375rem;
+    color: var(--text-soft);
+}
+
+.shop-head--search .shop-tally {
+    justify-content: space-between;
+}
+
+.shop-choosers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.375rem;
+}
+
+.shop-choose {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.9375rem;
+}
+
+.shop-choose select {
+    height: 36px;
+    padding: 4px 22px 4px 0;
+    border-bottom: 1px solid currentColor;
+    border-radius: 0;
+    background: none;
+    color: var(--text);
+    font-weight: 500;
+    appearance: none;
+    field-sizing: content;
+}
+
+/* The open list is drawn by the browser, on its own background. */
+.shop-choose option {
+    background: rgb(var(--c-surface));
+    color: rgb(var(--c-ink));
+}
+
+.shop-choose svg {
+    margin-left: -24px;
+    pointer-events: none;
+}
+
+/* ---- rails with names, and what there is when there are none ----------------- */
+
+.shop-rails {
+    display: grid;
+    gap: 2.5rem;
+}
+
+.shop-rails[aria-busy='true'] {
+    opacity: 0.45;
+    pointer-events: none;
+    transition: opacity 0.3s;
+}
+
+.shop-kind {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.shop-kind h2 {
+    font-size: 2.25rem;
+    line-height: 1;
+}
+
+.shop-kind p {
+    color: var(--text-soft);
+}
+
+.shop-note {
+    display: grid;
+    justify-items: start;
+    gap: 1.5rem;
+    padding-block: 3rem 5rem;
+    font-size: 1.0625rem;
+}
+
+.shop-nothing {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem 1.5rem;
+    font-size: 1.0625rem;
+    color: var(--text-soft);
+}
+
+.shop-nothing ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.5rem;
+}
+
+.shop-nothing a {
+    display: block;
+    padding-block: 0.5rem;
+    border-bottom: 1px solid currentColor;
+    color: var(--text);
+}
+
+.shop-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 50px;
+    padding: 0.75rem 1.75rem;
+    border: 1px solid currentColor;
+    font-size: 0.78125rem;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    transition: background-color 0.3s, color 0.3s;
+}
+
+.shop-button:hover {
+    border-color: var(--text);
+    background: var(--text);
+    color: rgb(var(--c-canvas));
+}
+
+/* On walls, the site's outlined button takes the wall's text colour. */
+.shop-wall .btn-outline {
+    border-color: currentColor;
+    color: var(--text);
+}
+
+.shop-pages {
+    padding-top: 2.5rem;
+    text-align: center;
+}
+
+/* ---- a room with nothing in it yet ------------------------------------------- */
+
+.shop-unfurnished {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: center;
+    gap: 24px;
+}
+
+.shop-unfurnished p {
+    max-width: 25rem;
+    margin-top: 0.875rem;
+    font-size: 1.0625rem;
+    color: var(--text-soft);
+}
+
+.shop-unfurnished .shop-button {
+    margin-top: 1.625rem;
+}
+
+.shop-unfurnished img {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    object-position: 50% 60%;
+    mask-image: linear-gradient(90deg, transparent, #000 16%);
+}
+
+.shop-closed {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    padding-top: 1rem;
+    text-align: center;
+}
+
+.shop-closed h2 {
+    font-size: 2.375rem;
+    line-height: 1.05;
+}
+
+.shop-closed > p {
+    max-width: 22rem;
+    margin-top: 0.5rem;
+    text-wrap: balance;
+    color: var(--text-soft);
+}
+
+.shop-closed form {
+    width: min(100%, 25rem);
+    margin-top: 1.5rem;
+    text-align: left;
+}
+
+.shop-closed label {
+    font-weight: 500;
+}
+
+.shop-closed form > div {
+    display: flex;
+    margin-top: 0.5rem;
+}
+
+.shop-closed input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.75rem 1rem;
+    border: 1px solid currentColor;
+    border-right: 0;
+    border-radius: 0;
+    background: rgb(var(--c-surface));
+    color: rgb(var(--c-ink));
+    font-size: 1rem; /* smaller, and iPhones zoom in on it */
+}
+
+.shop-closed input::placeholder {
+    color: rgb(var(--c-ink-faint));
+    opacity: 1;
+}
+
+.shop-closed small {
+    display: block;
+    margin-top: 0.5rem;
+    font-size: 0.875rem;
+    color: var(--text-soft);
+}
+
+.shop-closed__door {
+    --jamb: 10px;
+    position: relative;
+    width: min(230px, 58%);
+    margin-top: 2.75rem;
+    margin-bottom: -3.25rem; /* it stands on the floor */
+}
+
+/* A chalk line around it, stitched, like the one on the homepage. */
+.shop-closed__door::before {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    inset: -11px -11px 0;
+    border: 2px dashed #B8873F;
+    border-bottom: 0;
+    border-radius: 999px 999px 0 0;
+}
+
+/* ---- the way to the other rooms ------------------------------------------------ */
+
+.shop-next {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+    align-items: end;
+    gap: 24px;
+    padding-block: 3.5rem 2.125rem;
+}
+
+.shop-next h2 {
+    padding-bottom: 3.25rem;
+}
+
+.shop-next .shop-doors {
+    --jamb: 9px;
+    justify-content: space-between;
+    gap: 24px;
+}
+
+.shop-next .shop-door {
+    flex-basis: 120px;
+    max-width: 200px;
+}
+
+.shop-next .shop-door b { font-size: 1.0625rem; }
+.shop-next .shop-door small { font-size: 0.9375rem; }
+
+/* ---- tablets: headings and doors above the wall, not beside it ------------------- */
+
+@media (max-width: 899px) {
+    .shop-shell {
+        padding-inline: 1.5rem;
+    }
+
+    .shop-wall > .shop-shell {
+        padding-block: 0.875rem 1.875rem;
+    }
+
+    .shop-wall::after {
+        inset: -3rem -6% auto auto;
+        width: 62%;
+        height: min(60%, 44rem);
+    }
+
+    .shop-wall__floor {
+        height: 26px;
+    }
+
+    .shop-wall__floor::after {
+        height: 10px;
+    }
+
+    .shop-front {
+        display: block;
+        padding-block: 0.5rem 0.25rem;
+    }
+
+    .shop-front__words {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        gap: 0 12px;
+        max-width: none;
+        padding-bottom: 0.875rem;
+    }
+
+    .shop-front h1,
+    .shop-head h1 {
+        grid-column: 1 / -1;
+        font-size: 2.75rem;
+    }
+
+    .shop-front__words p {
+        margin-top: 0;
+        font-size: 0.96875rem;
+    }
+
+    .shop-front__words .shop-choosers {
+        margin-top: 0;
+    }
+
+    .shop-front .shop-doors {
+        --jamb: 4px;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.75rem 9px;
+        max-width: 32rem;
+    }
+
+    .shop-front .shop-door,
+    .shop-next .shop-door {
+        max-width: none;
+    }
+
+    .shop-front .shop-door b,
+    .shop-front .shop-door small {
+        margin-inline: -4px;
+        font-size: 0.8125rem;
+        letter-spacing: -0.012em;
+    }
+
+    .shop-front .shop-door b { margin-top: 8px; }
+
+    .shop-sign {
+        margin-bottom: 0.625rem;
+    }
+
+    .shop-sign h2 { font-size: 2.25rem; }
+
+    .shop-head {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0;
+        margin-block: -0.25rem 0.375rem;
+    }
+
+    .shop-head > p {
+        order: 1;
+        margin-top: 2px;
+        font-size: 0.96875rem;
+    }
+
+    .shop-tabs {
+        order: 2;
+        gap: 18px;
+        min-height: calc(1.5em + 1.125rem + 1.5px);
+        margin: 0.25rem -1.5rem 0;
+        padding-inline: 1.5rem;
+        overflow-x: auto;
+        scrollbar-width: none;
+        font-size: 0.9375rem;
+        white-space: nowrap;
+    }
+
+    .shop-tabs--kinds {
+        order: 3;
+        flex-wrap: nowrap;
+    }
+
+    .shop-tabs a { padding-block: 0.5625rem; }
+
+    .shop-tally {
+        order: 4;
+        justify-content: space-between;
+        margin-top: 2px;
+    }
+
+    .shop-rails { gap: 1.75rem; }
+
+    .shop-kind {
+        flex-wrap: wrap;
+        gap: 0 0.625rem;
+        margin-bottom: 0.625rem;
+    }
+
+    .shop-kind h2 { font-size: 1.875rem; }
+    .shop-kind p { font-size: 0.9375rem; }
+
+    .shop-unfurnished {
+        display: block;
+    }
+
+    .shop-unfurnished h2 { font-size: 2.375rem; }
+
+    .shop-unfurnished p {
+        margin-top: 0.5rem;
+        font-size: 1rem;
+    }
+
+    .shop-unfurnished .shop-button {
+        margin-block: 1.125rem 1.5rem;
+    }
+
+    .shop-closed h2 { font-size: 2.125rem; }
+
+    .shop-closed__door {
+        margin-bottom: -1.875rem;
+    }
+
+    .shop-next {
+        display: block;
+        padding-block: 1.875rem 1.125rem;
+    }
+
+    .shop-next h2 {
+        padding-bottom: 1.125rem;
+        font-size: 2.125rem;
+    }
+
+    .shop-next .shop-doors {
+        --jamb: 5px;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1rem 14px;
+        max-width: 36rem;
+    }
+
+    .shop-next .shop-door b { font-size: 0.90625rem; }
+    .shop-next .shop-door small { font-size: 0.84375rem; }
+}
+
+/* ---- phones: two pictures across, and the last alone if they are an odd number ---- */
+
+@media (max-width: 699px) {
+    .shop-shell {
+        padding-inline: 1.25rem;
+    }
+
+    .shop-tabs {
+        margin-inline: -1.25rem;
+        padding-inline: 1.25rem;
+    }
+
+    /* Room for the pieces: the shorter sentence, and drop-downs without their labels and lines. */
+    .shop-front__more,
+    .shop-sign p {
+        display: none;
+    }
+
+    .shop-front__words .shop-choose > span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .shop-choose select {
+        border-bottom: 0;
+    }
+
+    .shop-rail {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1.625rem 14px;
+    }
+
+    .shop-piece {
+        --mat-width: 7px;
+        --label: 0px;
+        grid-column: auto;
+        grid-template-rows: 20px auto;
+        align-content: start;
+    }
+
+    .shop-piece--wide {
+        grid-column: 1 / -1;
+    }
+
+    .shop-piece::before {
+        left: -7px;
+        right: -7px;
+        height: 4px;
+    }
+
+    .shop-piece--big,
+    .shop-piece--square { --ratio: 4 / 5; }
+    .shop-piece--shoe,
+    .shop-piece--tech,
+    .shop-piece--wide { --ratio: 1; }
+    .shop-piece--wide.shop-piece--shoe { --ratio: 16 / 10; }
+    .shop-piece--wide.shop-piece--tech { --ratio: 6 / 5; }
+    .shop-piece--wide.shop-piece--pair { --ratio: 2.2; }
+
+    .shop-piece__label { padding-top: 0.6875rem; }
+    .shop-piece__label h3 { font-size: 1.25rem; }
+
+    .shop-piece__facts {
+        gap: 1px 10px;
+        font-size: 0.875rem;
+    }
+
+    .shop-piece__price { font-size: 0.96875rem; }
+    .shop-piece__note { font-size: 0.875rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .shop-piece__photo--blank { animation: none; }
+
+    .shop-piece__add,
+    .shop-piece__choose,
+    .shop-piece__photo .shop-piece__next { transition: none; }
+}
