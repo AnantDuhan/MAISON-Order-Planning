@@ -3,7 +3,7 @@ import './Loader.css';
 
 // The arch of a door: up the left jamb, over the arch, down the right jamb,
 // across the threshold. One continuous path so the stitch can travel it.
-const DOOR = 'M10 92 V40 A26 26 0 0 1 62 40 V92 Z';
+export const DOOR = 'M10 92 V40 A26 26 0 0 1 62 40 V92 Z';
 
 /**
  * MAISON's loader: the house's doorway being sewn in brass stitches around

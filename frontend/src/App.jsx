@@ -1,6 +1,6 @@
-import { Fragment, Suspense, lazy, useEffect } from "react";
+import { Fragment, Suspense, lazy, useEffect, useLayoutEffect } from "react";
 import { useSelector } from "react-redux";
-import { Route, Routes, useLocation } from "react-router-dom";
+import { Route, Routes, useLocation, useNavigationType } from "react-router-dom";
 
 import { loadUser } from "./actions/userAction";
 import Home from "./components/Home/Home";
@@ -93,11 +93,19 @@ function App() {
   const storefrontOpen = useFeature("storefront");
 
   const location = useLocation();
+  const navigationType = useNavigationType();
   const isAdminRoute = location.pathname.startsWith("/admin");
 
   useEffect(() => {
     store.dispatch(loadUser());
   }, []);
+
+  // A link to another page opens it at the top, not as far down as the page
+  // it was clicked on. Back and Forward (POP) keep their place. Only a change
+  // of page counts: filters and tabs change the query string.
+  useLayoutEffect(() => {
+    if (navigationType !== "POP") window.scrollTo({ top: 0, behavior: "instant" });
+  }, [location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // SPA page views for analytics (no-op until the visitor consents).
   useEffect(() => {

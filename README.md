@@ -193,6 +193,7 @@ The app runs as a single instance, so Socket.IO uses its built-in in-memory adap
 | React Router               | Client-side routing     |
 | Axios                      | HTTP communication      |
 | Tailwind CSS               | Utility-first styling   |
+| Three.js                   | 3D walk on the homepage |
 | Material UI                | UI components           |
 | Socket.IO Client           | Real-time communication |
 | Chart.js                   | Analytics visualization |
@@ -200,7 +201,7 @@ The app runs as a single instance, so Socket.IO uses its built-in in-memory adap
 | React Helmet Async         | Document metadata       |
 | Yet Another React Lightbox | Product image galleries |
 
-The frontend is currently based on React 18 and uses React Router, Redux/Redux Thunk, Socket.IO Client, Material UI, Chart.js, and Tailwind CSS.
+The frontend is currently based on React 18 and uses React Router, Redux/Redux Thunk, Socket.IO Client, Material UI, Chart.js, Three.js, and Tailwind CSS.
 
 ---
 

@@ -1,5 +1,4 @@
-import { loadMembershipPlans } from '../../utils/membershipTiers';
-import React, { Fragment, useEffect, useState } from 'react';
+import React, { Fragment, useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
@@ -9,19 +8,23 @@ import { clearNewsletter, newsletter } from '../../actions/subscribeAction';
 import Loader from '../layout/Loader/Loader';
 import MetaData from '../layout/MetaData';
 import { CARD_SIZES_4_COL } from '../../utils/responsiveImage';
+import HouseWalk from './HouseWalk/HouseWalk';
+import { furnishRooms } from './HouseWalk/rooms';
+import stitchingPhoto from './HouseWalk/stills/stitching.webp';
 import ProductCard from './ProductCard';
 import { useFeature } from '../../context/FeatureFlagsContext';
-import { formatINR, priceLabel } from '../../utils/priceLabel';
+import { formatINR } from '../../utils/priceLabel';
 import { FREE_SHIPPING_THRESHOLD } from '../../utils/delivery';
+import { loadMembershipPlans, TIERS } from '../../utils/membershipTiers';
 import { MEMBER_RETURN_WINDOW_DAYS, RETURN_WINDOW_DAYS } from '../../utils/returnWindow';
 import { useCategories } from '../../utils/useCategories';
+import { useReturnPosition } from '../../utils/useReturnPosition';
 
-const FALLBACK_ESSENTIAL_PRICE = 600; // per year
+// Until the plans API answers, or if it can't.
+const FALLBACK_PRICES = { 'essential-yearly': 600, 'plus-monthly': 199, 'plus-yearly': 1799 };
 
 // "The November Edit": follows the calendar, so it never goes stale.
 const editLabel = (date = new Date()) => `The ${date.toLocaleDateString('en-IN', { month: 'long' })} Edit`;
-
-const firstImage = product => (product?.images || []).find(img => img?.url)?.url || null;
 
 const Icon = ({ children }) => (
     <svg width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.5' aria-hidden='true' className='shrink-0 text-brass'>
@@ -29,20 +32,40 @@ const Icon = ({ children }) => (
     </svg>
 );
 
-/** Cheapest membership (Essential, yearly) from the plans API, with a fallback. */
-const useEntryPrice = () => {
-    const [price, setPrice] = useState(FALLBACK_ESSENTIAL_PRICE);
+/** What each membership costs, by plan key, from the plans API. */
+const usePlanPrices = () => {
+    const [prices, setPrices] = useState(FALLBACK_PRICES);
     useEffect(() => {
         let alive = true;
         loadMembershipPlans()
             .then(plans => {
-                const essential = plans.find(p => p.key === 'essential-yearly');
-                if (alive && essential?.amount) setPrice(essential.amount);
+                const current = plans.filter(plan => plan.amount).map(plan => [plan.key, plan.amount]);
+                if (alive) setPrices({ ...FALLBACK_PRICES, ...Object.fromEntries(current) });
             })
             .catch(() => {});
         return () => { alive = false; };
     }, []);
-    return price;
+    return prices;
+};
+
+// What New arrivals showed last. Coming Back to the page shows it straight
+// away, so the page is as tall as it was when you left it.
+let lastArrivals = null;
+
+/** The four newest pieces, or null while the first ones load. */
+const useNewArrivals = () => {
+    const dispatch = useDispatch();
+    const [arrivals, setArrivals] = useState(lastArrivals);
+    useEffect(() => {
+        let here = true;
+        dispatch(getProduct({ sort: 'newest' })).then(products => {
+            if (!here) return;
+            if (products) lastArrivals = products.slice(0, 4);
+            setArrivals(lastArrivals || []); // empty if it failed: the error shows as a toast
+        });
+        return () => { here = false; };
+    }, [dispatch]);
+    return arrivals;
 };
 
 const SectionHead = ({ title, link, linkLabel }) => (
@@ -54,50 +77,53 @@ const SectionHead = ({ title, link, linkLabel }) => (
     </div>
 );
 
-const CategoryTile = ({ dept }) => {
+/** A department without a room of its own in the walk. */
+const DepartmentRow = ({ dept }) => {
     const hasProducts = dept.productCount > 0;
     const body = (
         <>
-            <div className={`relative aspect-[4/5] overflow-hidden ${dept.displayImage ? 'bg-[#F1EEE9]' : 'bg-surface-2'}`}>
-                {dept.displayImage ? (
-                    <img
-                        src={dept.displayImage}
-                        alt=''
-                        loading='lazy'
-                        decoding='async'
-                        className='h-full w-full object-contain p-6 mix-blend-multiply transition-transform duration-700 ease-luxe group-hover:scale-105'
-                    />
-                ) : (
-                    <span className='absolute inset-0 grid place-items-center break-words px-3 text-center font-display text-2xl leading-tight text-ink/70 sm:text-3xl'>{dept.name}</span>
-                )}
-            </div>
-            <div className='mt-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5'>
-                <p className={`min-w-0 font-sans text-base ${hasProducts ? 'text-ink' : 'text-ink-faint'}`}>{dept.name}</p>
-                <p className='font-sans text-xs text-ink-faint'>
-                    {hasProducts ? `${dept.productCount} ${dept.productCount === 1 ? 'piece' : 'pieces'}` : 'Arriving soon'}
-                </p>
-            </div>
-            {dept.description && <p className='mt-1 line-clamp-2 font-sans text-sm text-ink-soft'>{dept.description}</p>}
+            <span className={`font-display text-3xl ${hasProducts ? 'text-ink' : 'text-ink-faint'}`}>{dept.name}</span>
+            <span className='min-w-0 flex-1 basis-64 font-sans text-base text-ink-soft'>{dept.description}</span>
+            <span className='font-sans text-sm text-ink-faint'>
+                {hasProducts ? `${dept.productCount} ${dept.productCount === 1 ? 'piece' : 'pieces'}` : 'Arriving soon'}
+            </span>
         </>
     );
-    return hasProducts ? (
-        <Link to={`/products?category=${encodeURIComponent(dept.slug)}`} className='group block'>{body}</Link>
-    ) : (
-        <div className='block'>{body}</div>
+    const layout = 'flex flex-wrap items-baseline gap-x-8 gap-y-1 py-6';
+    return (
+        <li className='border-b border-line'>
+            {hasProducts ? (
+                <Link to={`/products?category=${encodeURIComponent(dept.slug)}`} className={`${layout} transition-colors duration-300 hover:bg-surface-2`}>{body}</Link>
+            ) : (
+                <div className={layout}>{body}</div>
+            )}
+        </li>
     );
 };
 
-// Product photos are shot on white, so their panels stay a light neutral in
-// both themes and the photo blends into it (mix-blend-multiply).
+const MembershipTier = ({ tier, price }) => (
+    <div className='min-w-0 border-t border-brass-soft/40 pt-5'>
+        <h3 className='font-display text-3xl font-medium leading-none'>{tier.name}</h3>
+        <p className='mt-3 font-sans text-base text-brass-soft'>{price}</p>
+        <ul className='mt-4 font-sans text-[0.9375rem]'>
+            {tier.benefits.map(({ title }, i) => (
+                <li key={title} className={`py-2.5 ${i ? 'border-t border-white/10' : ''}`}>{title}</li>
+            ))}
+        </ul>
+    </div>
+);
+
 const Home = () => {
     const newsletterOn = useFeature('newsletter');
     const dispatch = useDispatch();
-    const entryPrice = useEntryPrice();
-    const { categories } = useCategories();
+    const arrivals = useNewArrivals();
+    const prices = usePlanPrices();
+    const { categories, loading: categoriesLoading, error: categoriesError } = useCategories();
+    useReturnPosition();
 
     const [email, setEmail] = useState('');
 
-    const { loading, error, products } = useSelector(state => state.products);
+    const { error } = useSelector(state => state.products);
     const { success: subscribeSuccess, error: subscribeError } = useSelector(state => state.subscribe);
 
     useEffect(() => {
@@ -118,74 +144,50 @@ const Home = () => {
         }
     }, [dispatch, error]);
 
-    useEffect(() => {
-        dispatch(getProduct({ sort: 'newest' }));
-    }, [dispatch]);
-
     const submitSubscribeHandler = e => {
         e.preventDefault();
         dispatch(newsletter(email));
         setEmail('');
     };
 
-    // The API returns newest first. The hero shows the newest piece; new
-    // arrivals show up to four, skipping the hero piece once there are enough
-    // others to fill a row.
-    const list = Array.isArray(products) ? products : [];
-    const hero = list.find(firstImage) || list[0];
-    const arrivals = (list.length > 4 ? list.filter(p => p !== hero) : list).slice(0, 4);
-    const storyProduct = list.find(p => p !== hero && firstImage(p)) || hero;
-    const departments = categories.filter(d => !d.parent);
-
-    // The store may still hold another page's results (the shop keeps them
-    // on screen while it reloads), so wait for Home's own list.
-    if (loading) return <Loader label='Opening the doors' />;
+    const { rooms, others } = useMemo(
+        () => furnishRooms(categories.filter(d => !d.parent), !categoriesLoading && !categoriesError),
+        [categories, categoriesLoading, categoriesError]
+    );
 
     return (
         <Fragment>
             <MetaData title='Maison · Curated Objects for Everyday Life' />
 
-            {/* Hero: a real photo next to a short promise */}
-            <section className='editorial-shell pt-8 sm:pt-12'>
-                <div className='flex flex-wrap items-center gap-10 lg:gap-14'>
-                    <Link
-                        to={hero ? `/product/${hero._id}` : '/products'}
-                        className='group relative block min-w-0 flex-[999_1_520px] overflow-hidden bg-[#F1EEE9]'
-                        aria-label={hero ? `Featured: ${hero.name}` : 'Shop the collection'}
-                    >
-                        <div className='aspect-[4/3] w-full sm:aspect-[16/11]'>
-                            {firstImage(hero) && (
-                                <img
-                                    src={firstImage(hero)}
-                                    alt={hero.name}
-                                    decoding='async'
-                                    className='h-full w-full object-contain p-8 mix-blend-multiply transition-transform duration-700 ease-luxe group-hover:scale-[1.03] sm:p-12'
-                                />
-                            )}
-                        </div>
-                        {hero && (
-                            <div className='absolute bottom-0 left-0 flex flex-wrap items-baseline gap-x-3 gap-y-1 bg-canvas/90 px-4 py-3 backdrop-blur sm:px-5'>
-                                <span className='font-sans text-[0.68rem] uppercase tracking-luxe text-brass'>Featured</span>
-                                <span className='font-display text-lg text-ink'>{hero.name}</span>
-                                <span className='font-sans text-sm text-ink-soft'>{priceLabel(hero)}</span>
-                            </div>
-                        )}
-                    </Link>
-
-                    <div className='min-w-0 flex-[1_1_340px]'>
+            {/* Through the front door and four rooms, one per department (Admin > Categories) */}
+            <HouseWalk
+                rooms={rooms}
+                canSubscribe={newsletterOn}
+                hero={(
+                    <>
                         <p className='eyebrow'>{editLabel()}</p>
-                        <h1 className='heading-display mt-4 text-5xl leading-[1.02] sm:text-6xl'>Everyday objects, chosen well.</h1>
-                        <p className='mt-5 max-w-md font-sans text-base leading-relaxed text-ink-soft sm:text-lg'>
+                        <h1 className='heading-display mt-3 text-balance text-[2.6rem] leading-[1.02] sm:mt-4 sm:text-6xl landscape:text-[clamp(2.25rem,4.5vw,4rem)]'>Everyday objects, chosen well.</h1>
+                        <p className='mt-4 max-w-xl font-sans text-base leading-relaxed text-ink-soft sm:mt-5 sm:text-lg'>
                             A short, considered selection of tech, clothing and things for the home — each piece picked to be used daily
                             and kept for years.
                         </p>
-                        <div className='mt-8 flex flex-wrap gap-3'>
-                            <Link to='/products' className='btn-solid'>Shop new arrivals</Link>
-                            <a href='#how-we-choose' className='btn-outline'>How we choose</a>
+                    </>
+                )}
+            />
+
+            {/* New arrivals */}
+            {(!arrivals || arrivals.length > 0) && (
+                <section id='new-arrivals' className='editorial-shell mt-16 scroll-mt-32 sm:mt-20'>
+                    <SectionHead title='New arrivals' link='/products' linkLabel='Shop all' />
+                    {arrivals ? (
+                        <div className='mt-8 grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-6 lg:grid-cols-4'>
+                            {arrivals.map(product => <ProductCard key={product._id} product={product} sizes={CARD_SIZES_4_COL} />)}
                         </div>
-                    </div>
-                </div>
-            </section>
+                    ) : (
+                        <div className='grid min-h-[28rem] place-items-center'><Loader inline label='Setting out the new pieces' /></div>
+                    )}
+                </section>
+            )}
 
             {/* Reasons to buy, all true today */}
             <section aria-label='Shopping with Maison' className='editorial-shell mt-14'>
@@ -209,33 +211,21 @@ const Home = () => {
                 </ul>
             </section>
 
-            {/* Departments, managed in Admin > Categories */}
-            {departments.length > 0 && (
+            {/* Departments the walk has no room for */}
+            {others.length > 0 && (
                 <section className='editorial-shell mt-20 sm:mt-24'>
-                    <SectionHead title='Shop by category' link='/products' linkLabel='View all' />
-                    <div className='mt-8 grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-6 lg:grid-cols-5'>
-                        {departments.map(dept => <CategoryTile key={dept._id} dept={dept} />)}
-                    </div>
-                </section>
-            )}
-
-            {/* New arrivals */}
-            {arrivals.length > 0 && (
-                <section className='editorial-shell mt-20 sm:mt-24'>
-                    <SectionHead title='New arrivals' link='/products' linkLabel='Shop all' />
-                    <div className='mt-8 grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-6 lg:grid-cols-4'>
-                        {arrivals.map(product => <ProductCard key={product._id} product={product} sizes={CARD_SIZES_4_COL} />)}
-                    </div>
+                    <SectionHead title='Also in the house' link='/products' linkLabel='View all' />
+                    <ul className='mt-8 border-t border-line'>
+                        {others.map(dept => <DepartmentRow key={dept._id} dept={dept} />)}
+                    </ul>
                 </section>
             )}
 
             {/* How we choose */}
             <section id='how-we-choose' className='editorial-shell mt-24 scroll-mt-28 sm:mt-28'>
                 <div className='flex flex-wrap bg-surface-2'>
-                    <div className='relative min-h-[320px] min-w-0 flex-[1_1_420px] bg-[#F1EEE9] sm:min-h-[440px]'>
-                        {firstImage(storyProduct) && (
-                            <img src={firstImage(storyProduct)} alt='' loading='lazy' decoding='async' className='absolute inset-0 h-full w-full object-contain p-10 mix-blend-multiply' />
-                        )}
+                    <div className='relative min-h-[320px] min-w-0 flex-[1_1_420px] sm:min-h-[440px]'>
+                        <img src={stitchingPhoto} alt='Brass running stitch and a button on linen, close up' loading='lazy' decoding='async' className='absolute inset-0 h-full w-full object-cover' />
                     </div>
                     <div className='flex min-w-0 flex-[1_1_420px] flex-col justify-center px-6 py-12 sm:px-12 sm:py-16'>
                         <p className='eyebrow'>How we choose</p>
@@ -251,17 +241,17 @@ const Home = () => {
             </section>
 
             {/* Membership */}
-            <section className='editorial-shell mt-24 sm:mt-28'>
-                <div className='flex flex-wrap items-center justify-between gap-8 bg-ink px-6 py-12 sm:px-12 sm:py-14'>
-                    <div className='min-w-0 flex-[1_1_420px]'>
-                        <p className='font-sans text-xs uppercase tracking-luxe text-brass-soft'>Maison Membership</p>
-                        <h2 className='mt-3 font-display text-3xl font-normal leading-tight text-canvas sm:text-4xl'>
-                            Free shipping, 14-day returns and members-only offers. Plus adds early access, back-in-stock first and priority dispatch.
-                        </h2>
+            <section className='mt-24 bg-[#1A1816] text-[#F7F4EF] dark:border-y dark:border-line dark:bg-surface sm:mt-28' aria-label='Membership'>
+                <div className='editorial-shell grid gap-x-14 gap-y-10 py-14 sm:grid-cols-2 sm:py-20 lg:grid-cols-[1.05fr_1fr_1fr]'>
+                    <div className='sm:col-span-2 lg:col-span-1'>
+                        <h2 className='font-display text-4xl font-medium leading-tight sm:text-5xl'>Maison Membership</h2>
+                        <p className='mb-7 mt-4 max-w-md font-sans text-base leading-relaxed text-white/75'>
+                            Free shipping and longer returns on every order. Plus gets you to new pieces first.
+                        </p>
+                        <Link to='/membership' className='btn-luxe bg-[#F7F4EF] px-8 py-4 text-[#1A1816] hover:bg-brass-soft'>Compare and join</Link>
                     </div>
-                    <Link to='/membership' className='btn-luxe shrink-0 bg-canvas px-7 py-4 text-ink hover:bg-brass hover:text-white'>
-                        Join from {formatINR(entryPrice)}/year
-                    </Link>
+                    <MembershipTier tier={TIERS.essential} price={`${formatINR(prices['essential-yearly'])} a year`} />
+                    <MembershipTier tier={TIERS.plus} price={`${formatINR(prices['plus-monthly'])} a month or ${formatINR(prices['plus-yearly'])} a year`} />
                 </div>
             </section>
 
@@ -279,7 +269,7 @@ const Home = () => {
                             placeholder='Your email address'
                             value={email}
                             onChange={e => setEmail(e.target.value)}
-                            className='w-full border-b border-ink bg-transparent px-1 py-3 font-sans text-ink placeholder:text-ink-faint focus:border-brass focus:outline-none'
+                            className='w-full scroll-mt-64 border-b border-ink bg-transparent px-1 py-3 font-sans text-ink placeholder:text-ink-faint focus:border-brass focus:outline-none'
                         />
                         <button type='submit' className='btn-solid shrink-0'>Subscribe</button>
                     </form>

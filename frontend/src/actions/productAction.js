@@ -92,6 +92,7 @@ export const getProduct = ({
             type: ALL_PRODUCT_SUCCESS,
             payload: data
         });
+        return data.products;
     } catch (error) {
         if (requestId !== latestListRequest) return;
         dispatch({

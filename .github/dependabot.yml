@@ -28,6 +28,11 @@ updates:
         patterns: ["@mui/*", "@emotion/*"]
       redux:
         patterns: ["redux", "react-redux", "redux-thunk", "@redux-devtools/*"]
+    # The homepage's 3D walk changes text inside Three's own shaders, so a new
+    # version can build fine and still look wrong. Update it by hand and check
+    # the homepage by eye (src/components/Home/HouseWalk/scene/renderer.js).
+    ignore:
+      - dependency-name: "three"
 
   - package-ecosystem: "github-actions"
     directory: "/"
