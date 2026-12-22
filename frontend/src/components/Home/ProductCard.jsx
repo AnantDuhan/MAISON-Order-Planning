@@ -1,6 +1,8 @@
 import { Rating } from '@mui/material';
 import React, { Fragment, useState } from 'react';
+import { useSelector } from 'react-redux';
 import { Link, useNavigate } from 'react-router-dom';
+import { toast } from 'react-toastify';
 import { priceLabel } from '../../utils/priceLabel';
 import { useCanHover } from '../../utils/useCanHover';
 import { optionsSummary, stockStatus } from '../../utils/productFacts';
@@ -86,11 +88,15 @@ const CardPhotos = ({ product, sizes, priority }) => {
  */
 const ProductCard = ({ product, sizes = CARD_SIZES, priority = false }) => {
     const navigate = useNavigate();
+    const { wishlist = [] } = useSelector(state => state.wishlist);
     const { action: quickAction, adding, add, earlyAccess } = useQuickAdd(product);
     const save = useSaveToWishlist();
 
     if (!product) return null;
 
+    const inWishlist = wishlist.some(item =>
+        String(item?.product?._id || item?.product || item?._id) === String(product._id)
+    );
     const summary = optionsSummary(product);
     const stock = stockStatus(product);
 
@@ -113,6 +119,10 @@ const ProductCard = ({ product, sizes = CARD_SIZES, priority = false }) => {
     const addToWishlist = e => {
         e.preventDefault();
         e.stopPropagation();
+        if (inWishlist) {
+            toast.info('Product is already in the wishlist');
+            return;
+        }
         save(product);
     };
 
@@ -124,11 +134,12 @@ const ProductCard = ({ product, sizes = CARD_SIZES, priority = false }) => {
                     <CardPhotos product={product} sizes={sizes} priority={priority} />
                     <button
                         onClick={addToWishlist}
-                        aria-label='Add to wishlist'
+                        aria-label={inWishlist ? 'In your wishlist' : 'Add to wishlist'}
+                        aria-pressed={inWishlist}
                         className='absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-full bg-canvas/80 text-ink backdrop-blur transition-all duration-500 ease-luxe hover:text-brass sm:right-3 sm:top-3 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100'
                     >
                         <svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.5'>
-                            <path d='M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z' />
+                            <path fill={inWishlist ? 'currentColor' : 'none'} d='M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z' />
                         </svg>
                     </button>
                     {quickAction ? (
