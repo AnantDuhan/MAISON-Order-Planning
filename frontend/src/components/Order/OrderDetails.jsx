@@ -100,10 +100,13 @@ const OrderDetails = ({ startReturn = false }) => {
             toast.info(`Order update: ${shipment?.lastStatus || orderStatus}`);
             dispatch(getOrderDetails(id));
         };
+        const onReturn = ({ label }) => onStatus({ orderStatus: label });
         socket.on('orderStatusUpdate', onStatus);
+        socket.on('returnStatusUpdate', onReturn);
 
         return () => {
             socket.off('orderStatusUpdate', onStatus);
+            socket.off('returnStatusUpdate', onReturn);
             leaveSocketRoom(room);
         };
     }, [dispatch, id, user?._id]);

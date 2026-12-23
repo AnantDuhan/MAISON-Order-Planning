@@ -100,11 +100,17 @@ test('approving a return emails the customer once; repeating the same status doe
     const doc = { _id: 'r4', order: 'o4', status: 'Pending', reason: 'Wrong item sent', save: async () => {} };
     s.set(Return, 'findById', async () => doc);
     const res = mockRes();
-    await updateReturnStatus({ params: { id: 'r4' }, body: { status: 'Approved' } }, res);
+    const live = []; // what the customer's open order page is told
+    const app = { get: () => ({ to: room => ({ emit: (event, { label }) => live.push([room, event, label]) }) }) };
+    await updateReturnStatus({ app, params: { id: 'r4' }, body: { status: 'Approved' } }, res);
     assert.equal(res.statusCode, 200);
     assert.ok(doc.approvedAt instanceof Date);
-    await updateReturnStatus({ params: { id: 'r4' }, body: { status: 'Approved' } }, mockRes());
-    await updateReturnStatus({ params: { id: 'r4' }, body: { status: 'Rejected' } }, mockRes());
+    await updateReturnStatus({ app, params: { id: 'r4' }, body: { status: 'Approved' } }, mockRes());
+    await updateReturnStatus({ app, params: { id: 'r4' }, body: { status: 'Rejected' } }, mockRes());
+    assert.deepEqual(live, [
+        ['order:o4', 'returnStatusUpdate', 'Return approved'],
+        ['order:o4', 'returnStatusUpdate', 'Return declined'],
+    ]);
     assert.deepEqual(sent, ['approved', 'declined']);
     assert.equal(refundStatus, 'Rejected'); // My Orders stops saying a refund is in progress
 });

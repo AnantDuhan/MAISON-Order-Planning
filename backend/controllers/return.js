@@ -5,6 +5,7 @@ const cache = require('../utils/cache');
 const returnEmails = require('../services/returnEmails');
 const { windowDaysFor, returnDeadline, isWithinReturnWindow } = require('../utils/returnWindow');
 const { realOnly } = require('../utils/demoFilter');
+const announceReturn = require('../utils/announceReturn');
 const { returnLifecycle } = require('../lifecycle/returnLifecycle');
 
 // What an admin can move each return to, for the status menu. Computed per
@@ -214,6 +215,7 @@ exports.updateReturnStatus = async (req, res) => {
             // Tell the customer when a decision is made (once per decision).
             const kind = { Approved: 'approved', Rejected: 'declined' }[status];
             if (kind) {
+                announceReturn(req, returnRequest.order, `Return ${kind}`);
                 const order = await Order.findById(returnRequest.order).select('_id user guest totalPrice refundInfo').lean();
                 returnEmails.sendReturnEmail(kind, order, { reason: returnRequest.reason, details: returnRequest.details }).catch(() => {});
             }

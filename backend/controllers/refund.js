@@ -4,6 +4,7 @@ const cache = require('../utils/cache');
 const refundService = require('../services/refundService');
 const { refundLifecycle } = require('../lifecycle/refundLifecycle');
 const { realOnly } = require('../utils/demoFilter');
+const announceReturn = require('../utils/announceReturn');
 
 // Status changes follow lifecycle/refundLifecycle.js; what moves with them
 // (returns, stock, invoice, credit note) is in services/refundService.js.
@@ -25,6 +26,7 @@ exports.initiateRefund = async (req, res) => {
         }
 
         const refund = await refundService.startRefund(order);
+        announceReturn(req, order._id, 'Refund started');
         res.locals.audit = { summary: `Refund of ₹${refund.amount} initiated for order ${order._id}` };
 
         return res.status(200).json({
@@ -58,6 +60,7 @@ exports.updateRefundStatus = async (req, res) => {
         const before = refund.status;
         const move = await refundService.moveRefund({ order, refund, to: refundStatus, by: 'admin' });
         if (move.changed) {
+            announceReturn(req, order._id, { Refunded: 'Refunded', Rejected: 'Refund declined' }[refundStatus] || 'Refund in progress');
             res.locals.audit = {
                 before: { refundStatus: before },
                 after: { refundStatus },
