@@ -1,6 +1,7 @@
 const { rateLimit: limitBy, ipKeyGenerator } = require('express-rate-limit');
 const { RedisStore } = require('rate-limit-redis');
 const IORedis = require('ioredis');
+const { setTimeout: wait } = require('node:timers/promises');
 
 const json429 = message => (req, res) =>
     res.status(429).json({ success: false, message });
@@ -14,15 +15,20 @@ if (process.env.REDIS_UPSTASH_URL) {
     const client = new IORedis(process.env.REDIS_UPSTASH_URL, {
         maxRetriesPerRequest: null,
         enableReadyCheck: false,
-        commandTimeout: 1000, // don't keep requests waiting when Redis is down
     });
     client.on('error', err => console.error('Rate-limit Redis error:', err.message));
 
-    makeStore = prefix =>
-        new RedisStore({
+    makeStore = prefix => {
+        const store = new RedisStore({
             sendCommand: (...args) => client.call(...args),
             prefix,
         });
+        // Don't keep a request waiting when Redis is down. Only requests are timed:
+        // what the limiters send while the server starts may take as long as it needs.
+        const increment = store.increment.bind(store);
+        store.increment = key => Promise.race([increment(key), wait(2000).then(() => { throw new Error('No answer from Redis'); })]);
+        return store;
+    };
     console.info('Rate limiter: using shared Redis store');
 } else {
     console.info('Rate limiter: using in-memory store (single instance)');
@@ -46,7 +52,6 @@ const apiLimiter = rateLimit({
     limit: 300,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
-    skip: req => req.originalUrl.includes('/health'),
     handler: json429('Too many requests - please slow down and try again shortly.'),
     store: makeStore('rl:api:'),
 });
