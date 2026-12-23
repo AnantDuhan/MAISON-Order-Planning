@@ -1,6 +1,6 @@
 const { test, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { stubs } = require('./helpers');
+const { stubs, mockRes } = require('./helpers');
 
 const Subscription = require('../models/plusMembership');
 const { getMembershipTier, hasActiveMembership, BENEFITS } = require('../utils/membership');
@@ -44,4 +44,22 @@ test('Essential has the three everyday perks; Plus has everything', () => {
     assert.deepEqual(on(BENEFITS.essential), ['freeShipping', 'memberCoupons']);
     assert.equal(BENEFITS.essential.returnDays, 14);
     assert.deepEqual(on(BENEFITS.plus), ['earlyAccess', 'freeShipping', 'memberCoupons', 'priorityDispatch', 'prioritySupport', 'restockHeadStart']);
+});
+
+test('a customer with an active membership can\'t be deleted, or Cashfree would go on charging them', async () => {
+    const User = require('../models/user');
+    const { deleteUser } = require('../controllers/user');
+    let deleted = false;
+    s.set(User, 'findById', async () => ({ _id: 'u1', email: 'u1@example.com' }));
+    s.set(User, 'deleteOne', async () => { deleted = true; });
+    const remove = async active => {
+        s.set(Subscription, 'exists', async () => active);
+        const res = mockRes();
+        await deleteUser({ params: { id: 'u1' }, user: { _id: 'a1' } }, res);
+        return res.statusCode;
+    };
+    assert.equal(await remove({ _id: 's1' }), 409);
+    assert.equal(deleted, false);
+    assert.equal(await remove(null), 200);
+    assert.equal(deleted, true);
 });

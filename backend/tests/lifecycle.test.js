@@ -11,6 +11,7 @@ const Return = require('../models/return');
 const Refund = require('../models/refund');
 const Order = require('../models/order');
 const cache = require('../utils/cache');
+const cashfree = require('../utils/cashfree');
 const invoiceService = require('../services/invoiceService');
 const inventory = require('../services/inventoryService');
 const refundService = require('../services/refundService');
@@ -137,6 +138,8 @@ const refundSetup = returns => {
     s.set(Return, 'find', async () => [...byId.values()]);
     s.set(cache, 'del', async () => {});
     s.set(inventory, 'restoreStock', async () => {});
+    s.set(cashfree, 'cashfreeRequest', async () => ({}));
+    s.set(Refund, 'exists', async () => null);
     const effects = { creditNotes: 0, invoiceMarked: 0 };
     s.set(invoiceService, 'setOrderInvoiceStatus', async () => { effects.invoiceMarked += 1; });
     s.set(invoiceService, 'issueCreditNoteInBackground', () => { effects.creditNotes += 1; });
@@ -146,6 +149,7 @@ const refundSetup = returns => {
 const deliveredOrder = returnIds => ({
     _id: 'o1', user: 'u1', orderStatus: 'Delivered', totalPrice: 900, return: returnIds, refund: [],
     orderItems: [{ product: 'p1', quantity: 1 }], stockCommittedAt: new Date(),
+    paymentInfo: { cashfreeOrderId: 'order_u1_abc' },
     save: async () => {},
 });
 

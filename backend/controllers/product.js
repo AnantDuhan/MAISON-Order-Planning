@@ -100,7 +100,7 @@ exports.listProducts = async query => {
 
 // Get All Product (Admin)
 exports.getAdminProducts = async (req, res, next) => {
-  const products = await Product.find();
+  const products = await Product.find().select(req.user.isDemo ? "-costPrice -variants.costPrice" : "");
 
   res.status(200).json({
     success: true,

@@ -16,10 +16,10 @@ const ALLOWED = [
     /^\/health$/,
     /^\/features$/,                          // the storefront learns it is closed
     /^\/jobs\//,                             // scheduled jobs keep running
-    /^\/cashfree\/webhook$/,                 // payment gateway callbacks
+    /^\/cashfree\/(webhook|return)$/,        // payment gateway callbacks
     /^\/membership\/(webhook|return)$/,
-    /^\/cashfree\/order\/[^/]+\/verify$/,    // finish payments already in progress
-    /^\/order\/new$/,
+    /^\/cashfree\/(guest\/)?order\/[^/]+\/verify$/, // finish payments already in progress
+    /^\/order\/(guest\/)?new$/,
     /^\/me$/,                                // sign-in, so admins can get in
     /^\/logout$/,
     /^\/login(\/|$)/,

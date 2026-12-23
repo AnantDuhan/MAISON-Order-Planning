@@ -52,6 +52,7 @@ router.post('/jobs/wishlist', requireCronSecret, startBatch('wishlist'));
 const { retryPendingInvoiceEmails } = require('../services/invoiceService');
 const inventory = require('../services/inventoryService');
 const cartRecovery = require('../services/cartRecoveryService');
+const { placeOrderFromHold } = require('../controllers/order');
 
 // Abandoned-cart reminders (24h and 72h after the cart was last touched).
 // Membership: restock emails for non-members once the members' 6-hour head
@@ -87,7 +88,7 @@ router.post('/jobs/abandoned-carts', requireCronSecret, async (req, res, next) =
 // Return stock from checkouts that were started but never paid.
 router.post('/jobs/stock-holds', requireCronSecret, async (req, res, next) => {
     try {
-        const result = await inventory.releaseExpiredHolds({ limit: 200 });
+        const result = await inventory.releaseExpiredHolds({ limit: 200, placeIfPaid: placeOrderFromHold });
         res.status(200).json({ success: true, job: 'stock-holds', ...result });
     } catch (err) {
         next(err);

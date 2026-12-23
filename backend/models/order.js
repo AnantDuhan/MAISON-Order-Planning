@@ -88,6 +88,8 @@ const orderSchema = new mongoose.Schema({
             type: String,
             required: true
         },
+        // Our own order id at Cashfree: refunds are requested against it.
+        cashfreeOrderId: String,
         // 'cashfree' or 'wallet' (paid entirely with store credit)
         provider: String,
         status: {

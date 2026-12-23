@@ -1,4 +1,4 @@
-const { rateLimit } = require('express-rate-limit');
+const { rateLimit: limitBy, ipKeyGenerator } = require('express-rate-limit');
 const { RedisStore } = require('rate-limit-redis');
 const IORedis = require('ioredis');
 
@@ -14,6 +14,7 @@ if (process.env.REDIS_UPSTASH_URL) {
     const client = new IORedis(process.env.REDIS_UPSTASH_URL, {
         maxRetriesPerRequest: null,
         enableReadyCheck: false,
+        commandTimeout: 1000, // don't keep requests waiting when Redis is down
     });
     client.on('error', err => console.error('Rate-limit Redis error:', err.message));
 
@@ -26,6 +27,19 @@ if (process.env.REDIS_UPSTASH_URL) {
 } else {
     console.info('Rate limiter: using in-memory store (single instance)');
 }
+
+// Every request arrives from a proxy (Netlify, Cloudflare, Render), so counting
+// by req.ip gave all visitors one shared allowance. Netlify names the visitor in
+// its own header. A script calling the API directly can fake that header but not
+// Cloudflare's, so whoever Cloudflare saw is capped too, at `callerLimit`.
+// If Redis fails, requests go through uncounted instead of failing.
+const caller = req => ipKeyGenerator(req.get('cf-connecting-ip') || req.ip);
+const visitor = req => ipKeyGenerator(req.get('x-nf-client-connection-ip') || req.get('cf-connecting-ip') || req.ip);
+const rateLimit = ({ callerLimit, ...options }) => {
+    const perVisitor = limitBy({ keyGenerator: visitor, passOnStoreError: true, ...options });
+    const perCaller = limitBy({ ...options, keyGenerator: caller, limit: callerLimit || options.limit * 10, store: undefined });
+    return (req, res, next) => perCaller(req, res, err => (err ? next(err) : perVisitor(req, res, next)));
+};
 
 const apiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -40,6 +54,7 @@ const apiLimiter = rateLimit({
 const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 10,
+    callerLimit: 30,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     handler: json429('Too many attempts - please wait a few minutes and try again.'),

@@ -4,11 +4,15 @@ const featureFlags = require('../services/featureFlags');
 const { priceOrder } = require('../utils/orderPricing');
 const { getMembershipTier } = require('../utils/membership');
 const guestOrders = require('../services/guestOrders');
+const { placeOrderFromHold } = require('./order');
 const {
     cashfreeRequest,
     getCashfreeOrder,
     verifyCashfreeWebhook,
 } = require('../utils/cashfree');
+
+// Cashfree stops taking a payment when its stock hold ends (it needs at least 15 minutes).
+const payBy = () => `${new Date(Date.now() + Math.max(inventory.HOLD_MINUTES, 16) * 60 * 1000).toISOString().slice(0, 19)}Z`;
 
 exports.createCashfreeOrder = async (req, res) => {
     try {
@@ -30,14 +34,15 @@ exports.createCashfreeOrder = async (req, res) => {
         }
 
         // Housekeeping: return stock from checkouts that were never paid.
-        inventory.releaseExpiredHolds({ limit: 20 }).catch(() => {});
+        inventory.releaseExpiredHolds({ limit: 20, placeIfPaid: placeOrderFromHold }).catch(() => {});
         // A retry must not compete with this user's own earlier attempt.
         await inventory.releaseUserHolds(req.user._id, 'superseded by a new checkout');
 
         // Members (Essential or Plus) get complimentary shipping on every order;
         // the tier also decides members-only coupons and Plus early access.
         const tier = await getMembershipTier(req.user._id);
-        const { totalPrice: orderAmount, orderItems: pricedItems } = await priceOrder(orderItems, couponCode, { freeShipping: Boolean(tier), tier });
+        const pricing = await priceOrder(orderItems, couponCode, { freeShipping: Boolean(tier), tier });
+        const { totalPrice: orderAmount, orderItems: pricedItems } = pricing;
         if (!(orderAmount > 0)) {
             return res.status(400).json({ success: false, message: 'Order total must be greater than zero' });
         }
@@ -50,6 +55,7 @@ exports.createCashfreeOrder = async (req, res) => {
             userId: req.user._id,
             cashfreeOrderId,
             items: pricedItems,
+            checkout: { pricing, shippingInfo: req.body.shippingInfo },
         });
         // Remember the member price on the hold, so placing the order later
         // charges the same amount even if the membership changes meanwhile.
@@ -59,6 +65,7 @@ exports.createCashfreeOrder = async (req, res) => {
             order_id: cashfreeOrderId,
             order_amount: Number(orderAmount.toFixed(2)),
             order_currency: 'INR',
+            order_expiry_time: payBy(),
             customer_details: {
                 customer_id: String(req.user._id),
                 customer_name: req.user.name,
@@ -66,7 +73,7 @@ exports.createCashfreeOrder = async (req, res) => {
                 customer_phone: String(req.user.whatsappNumber || req.body.phoneNumber || '9999999999'),
             },
             order_meta: {
-                return_url: `${process.env.FRONTEND_URL}/payment?cashfree_order_id=${cashfreeOrderId}`,
+                return_url: `${process.env.FRONTEND_URL}/api/v1/cashfree/return?cashfree_order_id=${cashfreeOrderId}`,
             },
         };
 
@@ -134,11 +141,12 @@ exports.createGuestCashfreeOrder = async (req, res) => {
             return res.status(403).json({ success: false, code: 'FEATURE_DISABLED', feature: 'coupons', message: featureFlags.offMessage('coupons') });
         }
 
-        inventory.releaseExpiredHolds({ limit: 20 }).catch(() => {});
+        inventory.releaseExpiredHolds({ limit: 20, placeIfPaid: placeOrderFromHold }).catch(() => {});
 
         // Guests aren't members: standard shipping, no members-only coupons
         // and no Plus early access (priceOrder enforces the last two).
-        const { totalPrice: orderAmount, orderItems: pricedItems } = await priceOrder(orderItems, couponCode, { freeShipping: false, tier: null });
+        const pricing = await priceOrder(orderItems, couponCode, { freeShipping: false, tier: null });
+        const { totalPrice: orderAmount, orderItems: pricedItems } = pricing;
         if (!(orderAmount > 0)) {
             return res.status(400).json({ success: false, message: 'Order total must be greater than zero' });
         }
@@ -148,12 +156,14 @@ exports.createGuestCashfreeOrder = async (req, res) => {
             userId: guestOrders.holdOwnerFor(cashfreeOrderId),
             cashfreeOrderId,
             items: pricedItems,
+            checkout: { pricing, shippingInfo: req.body.shippingInfo, guest },
         });
 
         const payload = {
             order_id: cashfreeOrderId,
             order_amount: Number(orderAmount.toFixed(2)),
             order_currency: 'INR',
+            order_expiry_time: payBy(),
             customer_details: {
                 customer_id: cashfreeOrderId.replace(/^order_/, ''),
                 customer_name: guest.name,
@@ -161,7 +171,7 @@ exports.createGuestCashfreeOrder = async (req, res) => {
                 customer_phone: guest.phone,
             },
             order_meta: {
-                return_url: `${process.env.FRONTEND_URL}/payment?cashfree_order_id=${cashfreeOrderId}`,
+                return_url: `${process.env.FRONTEND_URL}/api/v1/cashfree/return?cashfree_order_id=${cashfreeOrderId}`,
             },
         };
         if (process.env.CASHFREE_WEBHOOK_URL) {
@@ -215,10 +225,21 @@ exports.verifyGuestCashfreePayment = async (req, res) => {
 
 exports.cashfreeWebhook = async (req, res) => {
     const check = await verifyCashfreeWebhook(req);
-    if (!check.ok) {
-        // Duplicates get a 200 so Cashfree stops retrying them.
-        return res.status(check.status).json({ success: check.status === 200, message: check.message });
+    if (!check.ok && !check.duplicate) {
+        return res.status(check.status).json({ success: false, message: check.message });
     }
 
+    // Shoppers can pay and never come back to the page, so the order is placed
+    // from here too. Repeats are harmless, and an error makes Cashfree try again.
+    if (req.body.type === 'PAYMENT_SUCCESS_WEBHOOK') {
+        await placeOrderFromHold(req.body.data.order.order_id);
+    }
     res.status(200).json({ success: true });
+};
+
+// GET /api/v1/cashfree/return?cashfree_order_id=
+// Where Cashfree sends shoppers who had to leave the page to pay (in-app browsers).
+exports.cashfreeReturn = async (req, res) => {
+    const order = await placeOrderFromHold(String(req.query.cashfree_order_id)).catch(() => null);
+    res.redirect(303, `${process.env.FRONTEND_URL}/${order ? 'success' : 'payment'}`);
 };

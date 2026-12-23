@@ -10,7 +10,7 @@ const userSchema = new mongoose.Schema({
     name: {
         type: String,
         required: [true, 'Please Enter Your Name'],
-        maxLength: [30, 'Name cannot exceed 30 characters'],
+        maxLength: [60, 'Name cannot exceed 60 characters'],
         minLength: [2, 'Name must be atleast of 2 characters long']
     },
     email: {
@@ -172,11 +172,12 @@ const userSchema = new mongoose.Schema({
         type: Boolean,
         default: false
     },
-    // Opted out of abandoned-cart reminder emails (one-click link in the email).
+    // Opted out of bag and wishlist reminder emails (one-click link in the email).
     cartRemindersOptOut: {
         type: Boolean,
         default: false
     },
+    wishlistReminderSentAt: Date,
     isEmailVerified: {
         type: Boolean,
         default: false

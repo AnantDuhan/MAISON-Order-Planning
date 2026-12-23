@@ -7,6 +7,7 @@ const Refund = require('../models/refund');
 const Product = require('../models/product');
 const cache = require('../utils/cache');
 const { updateRefundStatus } = require('../controllers/refund');
+const cashfree = require('../utils/cashfree');
 const invoiceService = require('../services/invoiceService');
 const inventory = require('../services/inventoryService');
 
@@ -20,6 +21,7 @@ function setup(orderOverrides = {}) {
         orderStatus: 'Delivered',
         isRefunded: false,
         stockRestoredAt: null,
+        paymentInfo: { cashfreeOrderId: 'order_u1_abc' },
         orderItems: [
             { product: 'lamp', quantity: 2 },
             { product: 'rug', quantity: 1 },
@@ -27,11 +29,14 @@ function setup(orderOverrides = {}) {
         save: async () => {},
         ...orderOverrides,
     };
-    const refund = { _id: 'r1', order: 'o1', status: 'Initiated', save: async () => {} };
+    const refund = { _id: 'r1', order: 'o1', amount: 550, status: 'Initiated', save: async () => {} };
     const bulkWrites = [];
 
     s.set(Order, 'findById', async () => order);
     s.set(Refund, 'findById', async () => refund);
+    s.set(Refund, 'exists', async () => null);
+    const sent = [];
+    s.set(cashfree, 'cashfreeRequest', async (path, init) => { sent.push([path, init && JSON.parse(init.body)]); return {}; });
     s.set(Product, 'bulkWrite', async ops => { bulkWrites.push(ops); });
     s.set(cache, 'del', async () => {});
     s.set(inventory, 'afterStockIncrease', () => {});
@@ -47,7 +52,7 @@ function setup(orderOverrides = {}) {
         );
         return res;
     };
-    return { order, bulkWrites, call, creditNotes };
+    return { order, bulkWrites, call, creditNotes, sent };
 }
 
 test('a completed refund puts every item back into stock', async () => {
@@ -60,6 +65,32 @@ test('a completed refund puts every item back into stock', async () => {
         [['lamp', 2], ['rug', 1]]
     );
     assert.ok(order.stockRestoredAt instanceof Date);
+});
+
+test('a completed refund sends the money through Cashfree', async () => {
+    const { call, sent } = setup();
+    await call('Approved');
+    assert.equal(sent.length, 0);
+    await call('Refunded');
+    assert.deepEqual(sent, [['/orders/order_u1_abc/refunds', { refund_id: 'r1', refund_amount: 550 }]]);
+});
+
+test('a refund Cashfree refuses is not marked as refunded', async () => {
+    const { order, bulkWrites, creditNotes, call } = setup();
+    s.set(cashfree, 'cashfreeRequest', async () => { throw Object.assign(new Error('Insufficient balance'), { statusCode: 400 }); });
+    const res = await call('Refunded');
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.body.message, 'Insufficient balance');
+    assert.equal(order.isRefunded, false);
+    assert.equal(bulkWrites.length + creditNotes.length, 0);
+});
+
+test('a refund whose answer was lost is not sent twice', async () => {
+    const { order, call } = setup();
+    // The request fails, but looking the refund up finds it.
+    s.set(cashfree, 'cashfreeRequest', async (path, init) => { if (init) throw new Error('timed out'); return { refund_id: 'r1' }; });
+    assert.equal((await call('Refunded')).statusCode, 200);
+    assert.equal(order.isRefunded, true);
 });
 
 test('stock is restored only once', async () => {

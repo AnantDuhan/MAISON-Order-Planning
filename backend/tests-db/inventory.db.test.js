@@ -8,6 +8,7 @@ const Product = require('../models/product');
 const Return = require('../models/return');
 const Refund = require('../models/refund');
 const StockAlert = require('../models/stockAlert');
+const cashfree = require('../utils/cashfree');
 const inventory = require('../services/inventoryService');
 const invoiceService = require('../services/invoiceService');
 const refundService = require('../services/refundService');
@@ -18,7 +19,8 @@ before(startDb);
 after(stopDb);
 beforeEach(async () => {
     await clearDb();
-    // Side effects that leave the database (emails, feature flags over HTTP).
+    // Side effects that leave the database (emails, Cashfree, feature flags over HTTP).
+    s.set(cashfree, 'cashfreeRequest', async () => ({}));
     s.set(inventory, 'afterStockIncrease', () => {});
     s.set(inventory, 'checkLowStock', async () => {});
     s.set(invoiceService, 'setOrderInvoiceStatus', async () => true);

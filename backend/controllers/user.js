@@ -1,5 +1,6 @@
 // const { s3 } = require('../app');
 const User = require('../models/user');
+const Subscription = require('../models/plusMembership');
 const { claimGuestOrders } = require('../services/guestOrders');
 const { sendEmailInBackground } = require('../utils/sendEmail');
 const crypto = require('crypto');
@@ -689,6 +690,10 @@ exports.deleteUser = async (req, res) => {
         const user = await User.findById(req.params.id);
         if (!user) {
             return res.status(404).json({ success: false, message: 'User not found' });
+        }
+        // Cashfree would go on charging someone who can no longer sign in to cancel.
+        if (await Subscription.exists({ user: user._id, isActive: true })) {
+            return res.status(409).json({ success: false, message: 'This customer has an active membership. Cancel it in Cashfree first, or they will keep being charged.' });
         }
 
         await User.deleteOne({ _id: user._id });

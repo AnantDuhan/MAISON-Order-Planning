@@ -6,17 +6,20 @@
  *
  *   startRefund                 refund created (Initiated), returns → Initiated,
  *                               order.refundStatus = Processing
- *   moveRefund → Refunded       order refunded, stock back (once), invoice marked
+ *   moveRefund → Refunded       money sent back through Cashfree, then order
+ *                               refunded, stock back (once), invoice marked
  *                               refunded, credit note issued, returns → Completed
  *   moveRefund → Rejected       returns → Approved, so another refund can start
  *   moveRefund → other          order.refundStatus mirrors the refund
  */
 const Return = require('../models/return');
 const Refund = require('../models/refund');
+const StockHold = require('../models/stockHold');
 const generateId = require('../utils/generateId');
 const cache = require('../utils/cache');
 const logger = require('../config/logger');
 // Through the module objects so tests can stub them.
+const cashfree = require('../utils/cashfree');
 const invoiceService = require('./invoiceService');
 const inventory = require('./inventoryService');
 const { orderLifecycle } = require('../lifecycle/orderLifecycle');
@@ -104,6 +107,25 @@ const startRefund = async (order, { at = new Date() } = {}) => {
 };
 
 /**
+ * Ask Cashfree to pay the customer back. Throws when it refuses, so an order
+ * is never marked as refunded without the money being on its way.
+ */
+const sendMoneyBack = async (order, refund) => {
+    const cashfreeOrderId = order.paymentInfo?.cashfreeOrderId
+        // Orders placed before the id was kept on the order: their checkout has it.
+        || (await StockHold.findOne({ order: order._id }).select('cashfreeOrderId').lean())?.cashfreeOrderId;
+    if (!cashfreeOrderId) {
+        throw httpError(409, 'No Cashfree payment is recorded for this order, so it can’t be refunded from here');
+    }
+    const path = `/orders/${encodeURIComponent(cashfreeOrderId)}/refunds`;
+    const body = JSON.stringify({ refund_id: refund._id, refund_amount: refund.amount - (order.storeCreditApplied || 0) });
+    await cashfree.cashfreeRequest(path, { method: 'POST', body }).catch(async error => {
+        // Timed out or asked twice: fine if Cashfree already has this refund.
+        await cashfree.cashfreeRequest(`${path}/${refund._id}`).catch(() => { throw error; });
+    });
+};
+
+/**
  * Move a refund (as an admin) and apply what follows. Asking for the status
  * it already has changes nothing and repeats no side effects.
  * @returns {Promise<{from: string, to: string, changed: boolean}>}
@@ -119,6 +141,9 @@ const moveRefund = async ({ order, refund, to, by = 'admin', at = new Date() }) 
     if (!move.changed) return move;
 
     if (to === 'Refunded') {
+        await sendMoneyBack(order, refund);
+        // That can take seconds: stop if a second click finished the job meanwhile.
+        if (await Refund.exists({ _id: refund._id, status: to })) return { ...move, changed: false };
         order.isRefunded = true;
         order.refundedAt = order.refundedAt || at;
         // The refund covers the whole order, so every item goes back into

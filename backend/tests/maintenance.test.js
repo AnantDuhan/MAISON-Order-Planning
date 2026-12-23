@@ -66,6 +66,7 @@ test('payments in progress, gateway callbacks, jobs and sign-in keep working', a
     const allowed = [
         '/health', '/features', '/jobs/stock-holds', '/cashfree/webhook', '/membership/webhook',
         '/membership/return', '/cashfree/order/order_u1_abc/verify', '/order/new',
+        '/cashfree/return', '/cashfree/guest/order/order_guest_abc/verify', '/order/guest/new',
         '/me', '/logout', '/login', '/login/2fa', '/login/passkey/verify', '/auth/google',
         '/password/forgot', '/password/reset/tok123',
     ];
@@ -74,7 +75,7 @@ test('payments in progress, gateway callbacks, jobs and sign-in keep working', a
         assert.equal(passed, true, path);
     }
     // Starting a new payment or a demo session is blocked.
-    for (const path of ['/cashfree/order', '/demo/quick-login', '/orders/me', '/cart']) {
+    for (const path of ['/cashfree/order', '/cashfree/guest/order', '/demo/quick-login', '/orders/me', '/cart']) {
         const { passed } = await run(path, { method: 'POST' });
         assert.equal(passed, false, path);
     }

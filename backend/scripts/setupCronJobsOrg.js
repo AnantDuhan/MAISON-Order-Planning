@@ -34,6 +34,10 @@ const JOBS = [
       schedule: schedule({ minutes: [45] }) },                                      // hourly at :45
     { title: 'MAISON invoice-retry', path: '/api/v1/jobs/invoice-retry', method: 1,
       schedule: schedule({ minutes: [15], hours: [0, 3, 6, 9, 12, 15, 18, 21] }) }, // every 3 h at :15
+    { title: 'MAISON back-in-stock', path: '/api/v1/jobs/back-in-stock', method: 1,
+      schedule: schedule({ minutes: [20] }) },                                      // hourly at :20
+    { title: 'MAISON review-requests', path: '/api/v1/jobs/review-requests', method: 1,
+      schedule: schedule({ minutes: [0], hours: [5] }) },                           // daily 05:00 UTC
     { title: 'MAISON wishlist', path: '/api/v1/jobs/wishlist', method: 1,
       schedule: schedule({ minutes: [30], hours: [4] }) },                          // daily 04:30 UTC
     { title: 'MAISON newsletter', path: '/api/v1/jobs/newsletter', method: 1,

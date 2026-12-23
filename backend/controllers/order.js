@@ -30,8 +30,9 @@ const Refund = require('../models/refund');
 const invalidateOrderCaches = (orderId, userId) =>
     cache.del(orderId && `order:${orderId}`, 'orders', userId && `orders:${userId}`);
 
+// The demo admin is open to anyone, so it only sees demo orders.
 const canViewOrder = (order, user) =>
-    user && (String(order.user?._id || order.user) === String(user._id) || user.role === 'admin');
+    user && (String(order.user?._id || order.user) === String(user._id) || (user.role === 'admin' && (!user.isDemo || order.isDemo)));
 
 const httpError = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 
@@ -42,13 +43,16 @@ const httpError = (statusCode, message) => Object.assign(new Error(message), { s
  * order; a repeat returns the existing one with `deduped`.
  *
  * @param {{cashfreeOrderId: string, provider: string, orderItems, couponCode, shippingInfo,
- *          tier: ('essential'|'plus'|null), owner: ({userId: string}|{guest: {email, name, phone}})}} input
+ *          tier: ('essential'|'plus'|null), owner: ({userId: string}|{guest: {email, name, phone}}),
+ *          checkout?: {pricing}}} input  checkout: what the stock hold kept from when payment started
  * @returns {Promise<{order, deduped: boolean, estimatedDeliveryDate?: Date}>}
  */
-const placePaidOrder = async ({ cashfreeOrderId, provider, orderItems, couponCode, shippingInfo, tier, owner }) => {
+const placePaidOrder = async ({ cashfreeOrderId, provider, orderItems, couponCode, shippingInfo, tier, owner, checkout }) => {
     // Stock isn't checked here: it was held for this payment at checkout
     // (and may now read 0 because this customer holds the last unit).
-    const pricing = await priceOrder(orderItems, couponCode, { checkStock: false, freeShipping: Boolean(tier), tier });
+    // Items and prices are the ones agreed then, so an edited price or an ended
+    // coupon can't refuse an order that has already been paid.
+    const pricing = checkout?.pricing || await priceOrder(orderItems, couponCode, { checkStock: false, freeShipping: Boolean(tier), tier });
 
     const cashfreeOrder = await getCashfreeOrder(cashfreeOrderId);
     if (cashfreeOrder.order_status !== 'PAID') {
@@ -61,7 +65,9 @@ const placePaidOrder = async ({ cashfreeOrderId, provider, orderItems, couponCod
 
     // Prevent duplicate orders for the same completed payment
     // (protects against double-submit / client retries).
-    const existingOrder = await Order.findOne({ 'paymentInfo.id': paymentId }).select('_id totalPrice estimatedDeliveryDate');
+    const findPlaced = () => Order.findOne({ 'paymentInfo.id': paymentId })
+        .select('orderItems shippingInfo itemsPrice shippingPrice discountedAmount totalPrice estimatedDeliveryDate createdAt');
+    const existingOrder = await findPlaced();
     if (existingOrder) return { order: existingOrder, deduped: true };
 
     const estimatedDeliveryDate = estimateDeliveryDate();
@@ -86,7 +92,7 @@ const placePaidOrder = async ({ cashfreeOrderId, provider, orderItems, couponCod
             _id: orderId,
             shippingInfo,
             orderItems: pricing.orderItems,
-            paymentInfo: { id: paymentId, status: 'PAID', provider },
+            paymentInfo: { id: paymentId, cashfreeOrderId, status: 'PAID', provider },
             itemsPrice: pricing.itemsPrice,
             taxPrice: pricing.taxPrice,
             shippingPrice: pricing.shippingPrice,
@@ -102,8 +108,14 @@ const placePaidOrder = async ({ cashfreeOrderId, provider, orderItems, couponCod
             stockShortfall: stock.shortfall,
         });
     } catch (error) {
+        // The browser and the webhook can place the same payment at once. One of
+        // them makes the order, and keeps the stock held for it.
+        const beaten = error.code === 11000;
         // Don't keep stock for an order that doesn't exist.
-        if (stock.committed) await inventory.restoreStock(pricing.orderItems).catch(() => {});
+        if (stock.committed && stock.source !== 'already-consumed' && !(beaten && stock.source === 'hold')) {
+            await inventory.restoreStock(pricing.orderItems).catch(() => {});
+        }
+        if (beaten) return { order: await findPlaced(), deduped: true };
         throw error;
     }
     return { order, deduped: false, estimatedDeliveryDate };
@@ -162,6 +174,7 @@ exports.newOrder = async (req, res, next) => {
             shippingInfo,
             tier,
             owner: { userId: req.user._id },
+            checkout: hold?.checkout,
         });
         if (deduped) {
             return res.status(200).json({ success: true, order, deduped: true });
@@ -241,6 +254,7 @@ exports.newGuestOrder = async (req, res) => {
             shippingInfo,
             tier: null,
             owner: { guest: checkout.guest },
+            checkout: hold?.checkout,
         });
 
         const reply = {
@@ -281,6 +295,44 @@ exports.newGuestOrder = async (req, res) => {
             message: error.statusCode ? error.message : 'Could not place the order',
         });
     }
+};
+
+/**
+ * Place a paid order from what its checkout saved, without the shopper's
+ * browser: Cashfree's webhook, its return link and the stock-holds job.
+ * Safe to repeat. Resolves to the order, or null if no address was saved.
+ */
+exports.placeOrderFromHold = async cashfreeOrderId => {
+    const hold = await inventory.getHold(cashfreeOrderId);
+    const { shippingInfo, guest } = hold?.checkout || {};
+    if (!shippingInfo) return null;
+
+    const { order, deduped, estimatedDeliveryDate } = await placePaidOrder({
+        cashfreeOrderId,
+        provider: 'cashfree',
+        shippingInfo,
+        tier: hold.memberTier,
+        owner: guest ? { guest } : { userId: hold.user },
+        checkout: hold.checkout,
+    }).catch(error => {
+        // 402 = not paid. Anything else may be a customer who paid for nothing.
+        if (error.statusCode !== 402) logger.error({ err: error, cashfreeOrderId }, 'could not place a paid order');
+        throw error;
+    });
+    if (deduped) return order;
+
+    const buyer = guest || await User.findById(hold.user);
+    await invalidateOrderCaches(order._id, order.user);
+    if (!guest) cartRecovery.markRecovered(hold.user, order).catch(() => {});
+    const html = await ejs.renderFile(path.join(__dirname, '../mails/order-confirmation.ejs'), {
+        order,
+        user: buyer,
+        status: 'placed',
+        estimatedDeliveryDate: estimatedDeliveryDate.toDateString(),
+        orderLink: guest ? trackingLink(order._id) : `${process.env.BACKEND_URL}/go/order/${order._id}`,
+    });
+    sendOrderConfirmationWithInvoice({ order, user: buyer, sender: 'support', subject: 'Your Order📦 has been placed successfully', html });
+    return order;
 };
 
 // get single order
@@ -627,7 +679,7 @@ exports.updateShipment = async (req, res) => {
 // GET /api/v1/admin/order/:id/packing-slip
 exports.packingSlip = async (req, res) => {
     const order = await Order.findById(req.params.id).populate('user', 'name').lean();
-    if (!order) {
+    if (!order || !canViewOrder(order, req.user)) {
         return res.status(404).json({ success: false, message: 'Order📦 not found with this Id' });
     }
     const pdf = await renderPackingSlip(order);

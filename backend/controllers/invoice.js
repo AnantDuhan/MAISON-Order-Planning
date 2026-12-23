@@ -5,7 +5,7 @@ const { renderInvoicePdf, invoiceFilename } = require('../utils/invoicePdf');
 const { computeContentHash, tokenMatches, fingerprint } = require('../utils/invoiceSigning');
 
 const isOwnerOrAdmin = (doc, user) =>
-    user && (String(doc.user?._id || doc.user) === String(user._id) || user.role === 'admin');
+    user && (String(doc.user?._id || doc.user) === String(user._id) || (user.role === 'admin' && (!user.isDemo || doc.isDemo)));
 
 // Invoices for guest orders have no user (they are immutable, so claiming the
 // order can't change them). Whoever owns the order now may download them.

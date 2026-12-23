@@ -1,14 +1,17 @@
 const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { startDb, stopDb, clearDb, orderDoc, DAY } = require('./setup');
+const { startDb, stopDb, clearDb, orderDoc, productDoc, DAY } = require('./setup');
 const { mockRes } = require('../tests/helpers');
 
 const Order = require('../models/order');
 const Invoice = require('../models/invoice');
+const Product = require('../models/product');
 const StockAlert = require('../models/stockAlert');
 const orderListing = require('../services/orderListing');
 const { claimGuestOrders } = require('../services/guestOrders');
-const { myInvoices } = require('../controllers/invoice');
+const { myInvoices, downloadOrderInvoice } = require('../controllers/invoice');
+const { getSingleOrder, packingSlip } = require('../controllers/order');
+const { getAdminProducts } = require('../controllers/product');
 
 before(startDb);
 after(stopDb);
@@ -28,6 +31,27 @@ test('an order needs an account or a guest email', async () => {
     await assert.rejects(Order.create(orderDoc({ user: null })), /account or a guest email/);
     const guest = await Order.create(orderDoc({ user: null, guest: { email: 'Ravi@Example.com', name: 'Ravi' } }));
     assert.equal(guest.guest.email, 'ravi@example.com');
+});
+
+test('the demo admin, open to anyone, reads demo orders only and no cost prices', async () => {
+    const demo = { _id: 'demo', role: 'admin', isDemo: true };
+    const real = await Order.create(orderDoc());
+    const sample = await Order.create(orderDoc({ isDemo: true }));
+    const open = async (handler, id, user = demo) => {
+        const res = mockRes();
+        await handler({ params: { id }, user }, res);
+        return res.statusCode;
+    };
+    for (const handler of [getSingleOrder, packingSlip, downloadOrderInvoice]) {
+        assert.equal(await open(handler, real._id), 404, handler.name);
+    }
+    assert.equal(await open(getSingleOrder, sample._id), 200);
+    assert.equal(await open(getSingleOrder, real._id, { _id: 'a1', role: 'admin' }), 200);
+
+    await Product.create(productDoc({ costPrice: 120 }));
+    const res = mockRes();
+    await getAdminProducts({ user: demo }, res);
+    assert.equal(res.body.products[0].costPrice, undefined);
 });
 
 // ---- Claiming guest orders ------------------------------------------------------------

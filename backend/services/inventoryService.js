@@ -127,7 +127,7 @@ const restoreStock = async rawItems => {
  * Called when a customer starts paying. Releases their own earlier unfinished
  * attempts first (so a retry doesn't compete with itself), then holds stock.
  */
-const reserveForCheckout = async ({ userId, cashfreeOrderId, items }) => {
+const reserveForCheckout = async ({ userId, cashfreeOrderId, items, checkout }) => {
     await releaseUserHolds(userId, 'superseded by a new checkout');
     const taken = await takeStock(items);
     try {
@@ -136,6 +136,7 @@ const reserveForCheckout = async ({ userId, cashfreeOrderId, items }) => {
             user: String(userId),
             cashfreeOrderId,
             items: taken,
+            checkout,
             expiresAt: new Date(Date.now() + HOLD_MINUTES * 60 * 1000),
         });
     } catch (error) {
@@ -174,12 +175,14 @@ const releaseUserHolds = async (userId, reason) => {
     for (const { _id } of holds) await releaseHold({ _id }, reason);
 };
 
-const releaseExpiredHolds = async ({ limit = 100 } = {}) => {
+const releaseExpiredHolds = async ({ limit = 100, placeIfPaid } = {}) => {
     const expired = await StockHold.find({ status: 'active', expiresAt: { $lt: new Date() } })
-        .select('_id')
+        .select('cashfreeOrderId')
         .limit(limit);
     let released = 0;
-    for (const { _id } of expired) {
+    for (const { _id, cashfreeOrderId } of expired) {
+        // Paid, but neither the browser nor the webhook told us: place it now.
+        if (await placeIfPaid?.(cashfreeOrderId).catch(() => null)) continue;
         if (await releaseHold({ _id }, 'expired')) released += 1;
     }
     return { scanned: expired.length, released };

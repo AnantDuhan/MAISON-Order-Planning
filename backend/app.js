@@ -74,7 +74,7 @@ const isAllowedOrigin = origin =>
   !origin ||
   allowedOrigins.includes(origin) ||
   (process.env.NODE_ENV !== "production" && /^http:\/\/localhost:\d+$/.test(origin)) ||
-  /^https:\/\/[-a-z0-9]+--orderplanning\.netlify\.app$/i.test(origin);
+  /^https:\/\/[-a-z0-9]+--maisonorderplanning\.netlify\.app$/i.test(origin);
 
 const corsOptions = {
   origin: (origin, callback) => {
@@ -444,7 +444,8 @@ adminProducts.post("/admin/add-product", adminOnly, acceptProductPhotos, async (
 // Cost prices for the edit form. The form loads the public product, which
 // never includes them (they're admin-only).
 adminProducts.get("/admin/product/:id/costs", adminOnly, async (req, res) => {
-  const product = await Product.findById(req.params.id).select("costPrice variants._id variants.costPrice").lean();
+  const product = await Product.findById(req.params.id)
+    .select(req.user.isDemo ? "variants._id" : "costPrice variants._id variants.costPrice").lean();
   if (!product) return res.status(404).json({ success: false, message: "Product not found" });
   res.status(200).json({
     success: true,

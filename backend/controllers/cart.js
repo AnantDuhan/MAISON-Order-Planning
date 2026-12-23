@@ -90,7 +90,7 @@ exports.unsubscribeCartReminders = async (req, res) => {
     const ok = await cartRecovery.optOut(req.params.token);
     const home = (process.env.FRONTEND_URL || '/').replace(/\/+$/, '') || '/';
     res.status(ok ? 200 : 400).type('html').send(ok
-        ? page('Unsubscribed', `<h1>Done</h1><p>You won't get reminders about items left in your bag. Order and account emails are not affected.</p><a href="${home}">Back to MAISON</a>`)
+        ? page('Unsubscribed', `<h1>Done</h1><p>You won't get reminders about your bag or wishlist. Order and account emails are not affected.</p><a href="${home}">Back to MAISON</a>`)
         : page('Link not valid', `<h1>This link isn't valid</h1><p>It may have been copied incompletely.</p><a href="${home}">Back to MAISON</a>`));
 };
 

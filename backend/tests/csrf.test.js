@@ -47,6 +47,11 @@ test('allows state-changing cookie requests from an allowed origin', async () =>
     assert.equal(status, 404);
 });
 
+test('trusts our own Netlify previews, and no other Netlify site', () => {
+    assert.equal(app.isAllowedOrigin('https://deploy-preview-7--maisonorderplanning.netlify.app'), true);
+    assert.equal(app.isAllowedOrigin('https://x--orderplanning.netlify.app'), false);
+});
+
 test('uses the referer when a state-changing cookie request has no origin', async () => {
     const status = await request('POST', {
         cookie: 'token=session',

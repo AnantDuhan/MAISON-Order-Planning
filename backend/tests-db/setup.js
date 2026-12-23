@@ -64,7 +64,7 @@ const orderDoc = (overrides = {}) => ({
     shippingInfo: { address: '1 Street', city: 'Coimbatore', state: 'TN', country: 'IN', pinCode: 641035, phoneNumber: 9876543210 },
     orderItems: [{ name: 'Lamp', price: 400, quantity: 1, images: [{ url: 'https://img/lamp.jpg' }], product: 'p-lamp' }],
     user: 'u1',
-    paymentInfo: { id: nextId('cf_'), status: 'PAID', provider: 'cashfree' },
+    paymentInfo: { id: nextId('cf_'), cashfreeOrderId: 'order_u1_abc', status: 'PAID', provider: 'cashfree' },
     paidAt: new Date(),
     itemsPrice: 400,
     shippingPrice: 150,

@@ -5,6 +5,7 @@ const {
     createGuestCashfreeOrder,
     verifyGuestCashfreePayment,
     cashfreeWebhook,
+    cashfreeReturn,
 } = require('../controllers/payment');
 const { requireFeature } = require('../services/featureFlags');
 const router = express.Router();
@@ -19,5 +20,6 @@ router.route('/cashfree/order/:orderId/verify').get(isAuthUser, verifyCashfreePa
 router.route('/cashfree/guest/order').post(guestCheckoutLimiter, requireFeature('checkout'), requireFeature('guestCheckout'), createGuestCashfreeOrder);
 router.route('/cashfree/guest/order/:orderId/verify').get(verifyGuestCashfreePayment);
 router.route('/cashfree/webhook').post(cashfreeWebhook);
+router.route('/cashfree/return').get(cashfreeReturn);
 
 module.exports = router;

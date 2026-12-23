@@ -31,6 +31,9 @@ const stockHoldSchema = new mongoose.Schema({
     // even if the membership changes before the order is placed.
     memberFreeShipping: { type: Boolean, default: false },
     memberTier: { type: String, default: null },
+    // What was priced and where it goes, so a paid order can be placed even if
+    // the shopper's browser never comes back.
+    checkout: Object,
     order: { type: String, ref: 'Order' },
     releaseReason: String,
     createdAt: { type: Date, default: Date.now },

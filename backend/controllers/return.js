@@ -207,6 +207,8 @@ exports.updateReturnStatus = async (req, res) => {
                 summary: `Return ${returnRequest._id}: ${before} → ${status}`,
             };
             await returnRequest.save();
+            // My Orders reads this, and went on saying "Refund in progress".
+            if (status === 'Rejected') await Order.updateOne({ _id: returnRequest.order }, { refundStatus: 'Rejected' });
             await cache.del('returns', 'orders', `order:${returnRequest.order}`);
 
             // Tell the customer when a decision is made (once per decision).

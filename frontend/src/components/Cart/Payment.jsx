@@ -65,11 +65,13 @@ const Payment = () => {
                 ? await axios.post('/api/v1/cashfree/guest/order', {
                     orderItems: pricedItems,
                     couponCode,
+                    shippingInfo,
                     guest: { ...guestContact, phone: shippingInfo.phoneNumber },
                 })
                 : await axios.post('/api/v1/cashfree/order', {
                     orderItems: pricedItems,
                     couponCode,
+                    shippingInfo,
                     phoneNumber: shippingInfo.phoneNumber,
                 });
             const guestHeaders = isGuest ? { headers: { 'X-Guest-Token': data.guestToken } } : undefined;

@@ -95,6 +95,8 @@ test('approving a return emails the customer once; repeating the same status doe
     s.set(returnEmails, 'sendReturnEmail', async kind => { sent.push(kind); });
     s.set(cache, 'del', async () => {});
     s.set(Order, 'findById', () => ({ select: () => ({ lean: async () => ({ _id: 'o4', user: 'u1', totalPrice: 2580 }) }) }));
+    let refundStatus;
+    s.set(Order, 'updateOne', async (filter, update) => { refundStatus = update.refundStatus; });
     const doc = { _id: 'r4', order: 'o4', status: 'Pending', reason: 'Wrong item sent', save: async () => {} };
     s.set(Return, 'findById', async () => doc);
     const res = mockRes();
@@ -104,6 +106,7 @@ test('approving a return emails the customer once; repeating the same status doe
     await updateReturnStatus({ params: { id: 'r4' }, body: { status: 'Approved' } }, mockRes());
     await updateReturnStatus({ params: { id: 'r4' }, body: { status: 'Rejected' } }, mockRes());
     assert.deepEqual(sent, ['approved', 'declined']);
+    assert.equal(refundStatus, 'Rejected'); // My Orders stops saying a refund is in progress
 });
 
 test('return emails render the template and go out from the support address', async () => {
